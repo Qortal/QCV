@@ -141,7 +141,7 @@ export function AssetTile({ asset, onOpen }: { asset: Asset; onOpen: (() => void
         <QdnImage image={asset.image} stand={letterTile(asset.name)} size={44} />
       </span>
       <span className="cv-work-text">
-        <strong>
+        <strong className="cv-amount">
           {formatAmount(asset.amount)} <bdi>{asset.name}</bdi>
         </strong>
         <span>
@@ -173,16 +173,18 @@ export function NameRow({ owned, primary }: { owned: OwnedName; primary: boolean
     <li className="cv-group">
       <Avatar name={owned.name} size={36} className="cv-group-logo is-round" />
       <span className="cv-group-text">
-        <strong>
-          <Name>{owned.name}</Name>
-        </strong>
+        <span className="cv-group-top">
+          <strong>
+            <Name>{owned.name}</Name>
+          </strong>
+          {primary ? <span className="cv-tag">Primary</span> : null}
+        </span>
         {owned.at && owned.how ? (
           <span title={formatMoment(owned.at, true)}>
             {GOT_WORDS[owned.how]} {formatDate(owned.at)}
           </span>
         ) : null}
       </span>
-      {primary ? <span className="cv-tag">Primary</span> : null}
     </li>
   );
 }

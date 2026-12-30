@@ -821,6 +821,12 @@ button.cv-work-item:hover {
   font-size: 13px;
 }
 
+/* An amount without the asset's name says nothing: it goes on to a second line. */
+.cv-work-text .cv-amount {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /* Q-Assets: a coin in a ring, lit for the share of all there is */
 .cv-coin {
   display: grid;
@@ -1204,7 +1210,6 @@ button.cv-work-item:hover {
 }
 .cv-tag {
   flex: none;
-  margin-left: auto;
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--qp-primary-soft);
@@ -1231,6 +1236,13 @@ button.cv-work-item:hover {
 .cv-group-text > span {
   color: var(--qp-text-secondary);
   font-size: 12px;
+}
+.cv-group-text > .cv-group-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: inherit;
 }
 .cv-group-text em {
   color: var(--qp-primary-text);
