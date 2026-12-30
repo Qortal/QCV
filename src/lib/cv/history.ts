@@ -1,5 +1,6 @@
 import { MINTER_GROUP } from '../minters';
 import { familyOf, type Family } from './families';
+import { QortLedger } from './qort';
 
 /** A transaction as `/transactions/search` gives it: only the fields a CV uses. */
 export type RawTx = {
@@ -10,7 +11,15 @@ export type RawTx = {
   approvalStatus?: string;
   creatorAddress?: string;
   recipient?: string | null;
-  payments?: { recipient?: string }[];
+  /** Amounts are text: "1.50000000". */
+  amount?: string;
+  fee?: string;
+  /** Missing for QORT. */
+  assetId?: number | null;
+  payments?: { recipient?: string; amount?: string; assetId?: number | null }[];
+  seller?: string;
+  haveAssetId?: number;
+  wantAssetId?: number;
   groupId?: number;
   groupName?: string;
   member?: string;
@@ -19,6 +28,22 @@ export type RawTx = {
 };
 
 export type NameEvent = { name: string; at: number; how: 'registered' | 'renamed' | 'bought' };
+
+/** False for a transaction a group had to approve and didn't: it did nothing but cost its fee. */
+const tookEffect = (tx: RawTx) => !tx.approvalStatus || tx.approvalStatus === 'NOT_REQUIRED' || tx.approvalStatus === 'APPROVED';
+
+/** How `tx` gave the account a name, or null when it didn't. */
+export function nameEventOf(tx: RawTx, address: string): NameEvent | null {
+  const at = tx.timestamp ?? 0;
+  if (tx.creatorAddress !== address || at <= 0 || !tookEffect(tx)) return null;
+  if (tx.type === 'REGISTER_NAME' && tx.name) return { name: tx.name, at, how: 'registered' };
+  if (tx.type === 'UPDATE_NAME' && tx.newName) return { name: tx.newName, at, how: 'renamed' };
+  if (tx.type === 'BUY_NAME' && tx.name) return { name: tx.name, at, how: 'bought' };
+  return null;
+}
+
+export const firstOf = (names: readonly NameEvent[]): NameEvent | null =>
+  names.reduce<NameEvent | null>((first, n) => (first && first.at <= n.at ? first : n), null);
 
 /** Another account it traded payments with: how many payments, and how many each way. */
 export type Peer = { address: string; count: number; received: number; sent: number };
@@ -49,6 +74,8 @@ export type History = {
   /** How many accounts on each side (a saved copy keeps only the first `peers` of each). */
   peerTotals: Record<Side, number>;
   names: NameEvent[];
+  /** The first name it ever got; null when it isn't known. */
+  firstName: NameEvent | null;
   groupsStarted: { name: string; at: number }[];
   /** The last time it was made an admin of the MINTER group. */
   minterAdminAt: number | null;
@@ -91,7 +118,12 @@ export class HistoryCounter {
   private oldest: number | null = null;
   private minterAdminAt: number | null = null;
 
-  constructor(private readonly address: string) {}
+  /** The QORT they moved. */
+  readonly qort: QortLedger;
+
+  constructor(private readonly address: string) {
+    this.qort = new QortLedger(address);
+  }
 
   add(page: readonly RawTx[]): void {
     for (const tx of page) this.addOne(tx);
@@ -102,7 +134,8 @@ export class HistoryCounter {
     if (!tx.type || !tx.signature || at <= 0 || this.seen.has(tx.signature)) return;
     this.seen.add(tx.signature);
     this.oldest = Math.min(this.oldest ?? at, at);
-    const took = !tx.approvalStatus || tx.approvalStatus === 'NOT_REQUIRED' || tx.approvalStatus === 'APPROVED';
+    const took = tookEffect(tx);
+    this.qort.add(tx, took);
 
     if (tx.type === 'ADD_GROUP_ADMIN' && tx.groupId === MINTER_GROUP && tx.member === this.address && took) {
       this.minterAdminAt = Math.max(this.minterAdminAt ?? 0, at);
@@ -124,9 +157,8 @@ export class HistoryCounter {
     this.days.add(Math.floor(at / DAY));
     this.lastActive = Math.max(this.lastActive ?? 0, at);
 
-    if (tx.type === 'REGISTER_NAME' && tx.name) this.names.push({ name: tx.name, at, how: 'registered' });
-    if (tx.type === 'UPDATE_NAME' && tx.newName) this.names.push({ name: tx.newName, at, how: 'renamed' });
-    if (tx.type === 'BUY_NAME' && tx.name) this.names.push({ name: tx.name, at, how: 'bought' });
+    const named = nameEventOf(tx, this.address);
+    if (named) this.names.push(named);
     if (tx.type === 'CREATE_GROUP' && tx.groupName && took) this.groupsStarted.push({ name: tx.groupName, at });
   }
 
@@ -160,6 +192,7 @@ export class HistoryCounter {
       peers,
       peerTotals,
       names: [...this.names],
+      firstName: firstOf(this.names),
       groupsStarted: [...this.groupsStarted],
       minterAdminAt: this.minterAdminAt,
     };

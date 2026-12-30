@@ -10,6 +10,7 @@ const snapshot: Snapshot = {
   at: NOW,
   firstSeen: NOW - 900 * DAY,
   capped: false,
+  minted: 1_234.5678,
   history: {
     made: 1_200,
     families: { publishing: 900, payments: 300 },
@@ -22,7 +23,11 @@ const snapshot: Snapshot = {
       { address: BEN, count: 2, received: 0, sent: 2 },
     ],
     peerTotals: { in: 0, out: 1, both: 1 },
-    names: [{ name: 'ada', at: NOW - 800 * DAY, how: 'registered' }],
+    names: [
+      { name: 'ada', at: NOW - 800 * DAY, how: 'registered' },
+      { name: 'ada-shop', at: NOW - 60 * DAY, how: 'bought' },
+    ],
+    firstName: { name: 'old-ada', at: NOW - 850 * DAY, how: 'registered' },
     groupsStarted: [{ name: 'Readers', at: NOW - 100 * DAY }],
     minterAdminAt: null,
   },
@@ -32,18 +37,32 @@ const snapshot: Snapshot = {
     total: 15,
   },
 };
-const published = (s = snapshot) => JSON.parse(JSON.stringify(packSnapshot(s, 'ada', ['Readers']))) as Record<string, unknown>;
+const published = (s = snapshot) => JSON.parse(JSON.stringify(packSnapshot(s, 'ada', { groups: ['Readers'], names: ['ada', 'ada-shop'] }))) as Record<string, unknown>;
 
 it('comes back as it was saved', () => {
   expect(parseSnapshot(published())).toEqual(snapshot);
 });
 
-it('leaves out what a CV doesn’t show: other names, and groups it no longer owns', () => {
+it('leaves out what a CV doesn’t show: names and groups it no longer owns', () => {
   const more = {
     ...snapshot,
     history: { ...snapshot.history, names: [...snapshot.history.names, { name: 'old-name', at: 5, how: 'registered' as const }] },
   };
-  expect(JSON.stringify(packSnapshot(more, 'ada', []))).not.toMatch(/old-name|Readers/);
+  expect(JSON.stringify(packSnapshot(more, 'ada', { groups: [], names: ['ada'] }))).not.toMatch(/old-name|ada-shop|Readers/);
+  expect(packSnapshot(more, 'ada', { groups: [], names: ['ada'] }).name?.name).toBe('ada');
+});
+
+it('opens a copy from before QORT minted and all the names were in it', () => {
+  const old = published();
+  for (const key of ['minted', 'names', 'firstName']) delete old[key];
+  expect(parseSnapshot(old)).toEqual({
+    ...snapshot,
+    minted: null,
+    history: { ...snapshot.history, names: snapshot.history.names.slice(0, 1), firstName: null },
+  });
+  expect(published({ ...snapshot, minted: null })).not.toHaveProperty('minted');
+  expect(['5', -1, 1e12, null].map((minted) => parseSnapshot({ ...old, minted })!.minted)).toEqual([null, null, null, null]);
+  expect(parseSnapshot({ ...old, minted: 0 })!.minted).toBe(0);
 });
 
 it('is nothing without a copy, or with something else in its place', () => {
@@ -62,6 +81,8 @@ it('takes nothing in it on trust', () => {
     apps: [['Not an app', 5, 1, 1, 'ada'], ['Torq', 2, 1, 1, 7]],
     works: null,
     name: { name: 5 },
+    names: [['ok', 5, 'stolen'], ['no date', 0], [7, 7], 'x'],
+    firstName: 'ada',
     started: [[{}, 1]],
   })!;
   expect(read.history.made).toBe(0);
@@ -69,7 +90,8 @@ it('takes nothing in it on trust', () => {
   expect([...read.history.months]).toEqual([[24_315, 5]]);
   expect(read.history.peers).toEqual([{ address: BEN, received: 0, sent: 3, count: 3 }]);
   expect(read.history.peerTotals).toEqual({ in: 0, out: 1, both: 0 });
-  expect(read.history.names).toEqual([]);
+  expect(read.history.names).toEqual([{ name: 'ok', at: 5, how: 'registered' }]);
+  expect(read.history.firstName).toBeNull();
   expect(read.history.groupsStarted).toEqual([]);
   expect(read.work.sites).toEqual([{ kind: 'Q-App', name: 'Q-Ada', since: 0 }]);
   expect(read.work.apps.map((a) => [a.app, a.name])).toEqual([['Torq', '']]);

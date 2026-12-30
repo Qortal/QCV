@@ -153,6 +153,8 @@ export type Step = {
   at: number;
   title: string;
   detail?: string;
+  /** Shown with its date and time, not just the month. */
+  exact?: boolean;
   tone: 'primary' | 'success' | 'default';
   mark: StepMark;
 };
@@ -172,11 +174,29 @@ export function experienceOf(f: CvFacts): Step[] {
   if (f.standing?.joinedMinterAt) {
     add({ key: 'minter', at: f.standing.joinedMinterAt, title: 'Joined the MINTER group', tone: 'success', mark: { icon: 'bolt' } });
   }
-  if (h && f.name) {
+  const first = h?.firstName;
+  if (first) {
+    add({
+      key: 'first-name',
+      at: first.at,
+      title: `First name ${first.how === 'bought' ? 'bought' : 'registered'}: ${first.name}`,
+      exact: true,
+      tone: 'default',
+      mark: { icon: 'badge' },
+    });
+  }
+  if (h && f.name && f.name !== first?.name) {
     // The last time it got this name: it may have sold it and bought it back.
     const got = h.names.filter((n) => n.name === f.name).sort((a, b) => b.at - a.at)[0];
     if (got) {
-      add({ key: 'name', at: got.at, title: `${NAME_WORDS[got.how]} the name ${got.name}`, tone: 'default', mark: { icon: 'badge' } });
+      add({
+        key: 'name',
+        at: got.at,
+        title: `${NAME_WORDS[got.how]} the name ${got.name}`,
+        exact: true,
+        tone: 'default',
+        mark: { icon: 'badge' },
+      });
     }
   }
   for (const site of [...(f.work?.sites ?? [])].sort((a, b) => a.since - b.since).slice(0, 4)) {
@@ -188,15 +208,15 @@ export function experienceOf(f: CvFacts): Step[] {
       mark: { avatar: site.name },
     });
   }
-  const first = [...(f.work?.apps ?? [])].filter((a) => a.since > 0).sort((a, b) => a.since - b.since)[0];
-  if (first) {
+  const opened = [...(f.work?.apps ?? [])].filter((a) => a.since > 0).sort((a, b) => a.since - b.since)[0];
+  if (opened) {
     add({
       key: 'work',
-      at: first.since,
-      title: `First ${first.one} published`,
-      detail: `On ${first.on}`,
+      at: opened.since,
+      title: `First ${opened.one} published`,
+      detail: `On ${opened.on}`,
       tone: 'default',
-      mark: first.logo ? { avatar: first.logo } : { icon: 'upload' },
+      mark: opened.logo ? { avatar: opened.logo } : { icon: 'upload' },
     });
   }
   for (const g of ownGroups(f.groups ?? []).slice(0, 2)) {
@@ -212,7 +232,9 @@ export function experienceOf(f: CvFacts): Step[] {
       });
     }
   }
-  if (f.firstSeen) add({ key: 'first', at: f.firstSeen, title: 'First seen on Qortal', tone: 'default', mark: { icon: 'flag' } });
+  if (f.firstSeen) {
+    add({ key: 'first', at: f.firstSeen, title: 'First seen on Qortal', exact: true, tone: 'default', mark: { icon: 'flag' } });
+  }
   return out.sort((a, b) => b.at - a.at);
 }
 

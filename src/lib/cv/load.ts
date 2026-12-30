@@ -2,8 +2,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getJson, getList } from '../node';
 import { MINTER_GROUP, minters } from '../minters';
-import { primaryName } from '../names';
-import { HistoryCounter, type History, type RawTx } from './history';
+import { namesOwnedBy, primaryName } from '../names';
+import { firstOf, HistoryCounter, nameEventOf, type History, type RawTx } from './history';
+import { readHoldings, type Holdings } from './holdings';
+import { readMinted } from './minted';
 import { itemsOf, kindNamed, workOf, type Item, type Resource } from './work';
 import type { CvFacts, Group } from './profile';
 import type { Snapshot } from './snapshot';
@@ -14,7 +16,13 @@ export type Cv = CvFacts & {
   address: string;
   /** The primary name has been read. */
   named: boolean;
-  parts: { account: PartState; history: PartState; groups: PartState; work: PartState };
+  /** The names it owns now. */
+  owned: string[] | null;
+  /** What it holds now. */
+  holdings: Holdings | null;
+  /** QORT it minted; null when that can't be told, or when a saved copy doesn't say. */
+  minted: number | null;
+  parts: Record<'account' | 'history' | 'groups' | 'work' | 'holdings' | 'names' | 'minted', PartState>;
   /** Counted so far, for the progress line. */
   readTx: number;
   readQdn: number;
@@ -23,8 +31,8 @@ export type Cv = CvFacts & {
 };
 
 const TX_PAGE = 5_000;
-/** The most transactions read for one CV: the newest ones. */
-const TX_MAX = 20_000;
+/** The most transactions read for one CV: the newest ones. QORT minted needs them all. */
+const TX_MAX = 60_000;
 const QDN_PAGE = 5_000;
 const QDN_MAX = 20_000;
 /** The node takes as long for one name as for hundreds: as many go in one search as its address can hold. */
@@ -39,7 +47,18 @@ function start(address: string): Cv {
     address,
     name: '',
     named: false,
-    parts: { account: 'reading', history: 'reading', groups: 'reading', work: 'reading' },
+    parts: {
+      account: 'reading',
+      history: 'reading',
+      groups: 'reading',
+      work: 'reading',
+      holdings: 'reading',
+      names: 'reading',
+      minted: 'reading',
+    },
+    holdings: null,
+    minted: null,
+    owned: null,
     standing: null,
     firstSeen: null,
     history: null,
@@ -110,8 +129,15 @@ async function readHistory(address: string, signal: AbortSignal, onPage: (read: 
     // Older than what was read: ask for the very first one.
     const first = await getList<RawTx>(`/transactions/address/${address}?limit=1&reverse=false`, signal);
     firstSeen = first[0]?.timestamp || firstSeen;
+    // Its names too. This takes long: with all of its transactions read they are among those.
+    const named = await getList<RawTx>(
+      `/transactions/search?txType=REGISTER_NAME&txType=UPDATE_NAME&txType=BUY_NAME&address=${address}&confirmationStatus=CONFIRMED&limit=0`,
+      signal,
+    );
+    history.names = named.flatMap((tx) => nameEventOf(tx, address) ?? []);
+    history.firstName = firstOf(history.names);
   }
-  return { history, capped, firstSeen };
+  return { counter, read: { history, capped, firstSeen } };
 }
 
 /** `name=a&name=b…`, split where one would get too long. */
@@ -126,14 +152,8 @@ export function nameQueries(names: readonly string[], most = NAMES_LENGTH): stri
   return out;
 }
 
-async function namesOf(address: string, signal: AbortSignal): Promise<string[]> {
-  return (await getList<{ name?: string }>(`/names/address/${address}?limit=0`, signal))
-    .map((n) => n.name?.trim() ?? '')
-    .filter(Boolean);
-}
-
 async function readResources(address: string, signal: AbortSignal, onPage: (read: number) => void): Promise<Resource[]> {
-  const names = await namesOf(address, signal);
+  const names = await namesOwnedBy(address, signal);
   const out: Resource[] = [];
   for (const who of nameQueries(names)) {
     for (let offset = 0; out.length < QDN_MAX; offset += QDN_PAGE) {
@@ -172,7 +192,7 @@ export async function readItems(address: string, app: string, history: History, 
   const [service, prefix] = find;
   const which = `service=${service}${prefix ? `&identifier=${encodeURIComponent(prefix)}&prefix=true` : ''}`;
   const found: Resource[] = [];
-  for (const who of nameQueries(await namesOf(address, signal))) {
+  for (const who of nameQueries(await namesOwnedBy(address, signal))) {
     found.push(
       ...(await getList<Resource>(
         `/arbitrary/resources/search?${which}&${who}&exactmatchnames=true&includemetadata=true&mode=ALL&limit=${ITEMS_MAX}&reverse=true`,
@@ -185,7 +205,7 @@ export async function readItems(address: string, app: string, history: History, 
 
 type Change = (change: Partial<Cv>, parts?: Partial<Cv['parts']>) => void;
 
-/** The quick part: name, level, blocks minted and groups. Never rejects: a part that failed says so. */
+/** The quick part: names, level, blocks minted, groups and what it holds. Never rejects: a part that failed says so. */
 async function readAccount(address: string, signal: AbortSignal, set: Change): Promise<void> {
   const naming = primaryName(address)
     .then((name) => set({ name, named: true }))
@@ -209,26 +229,42 @@ async function readAccount(address: string, signal: AbortSignal, set: Change): P
     )
     .catch(() => set({}, { account: 'failed' }));
   const grouped = groups.then((g) => set({ groups: g.groups }, { groups: 'done' })).catch(() => set({}, { groups: 'failed' }));
-  await Promise.all([naming, standing, grouped]);
+  const owned = namesOwnedBy(address, signal)
+    .then((names) => set({ owned: names }, { names: 'done' }))
+    .catch(() => set({}, { names: 'failed' }));
+  const held = readHoldings(address, signal)
+    .then((holdings) => set({ holdings }, { holdings: 'done' }))
+    .catch(() => set({}, { holdings: 'failed' }));
+  await Promise.all([naming, standing, grouped, owned, held]);
 }
 
 /** The long part: every transaction and everything published. Never rejects either. */
 async function readRecord(address: string, signal: AbortSignal, set: Change): Promise<void> {
   const reading = readHistory(address, signal, (readTx) => set({ readTx }));
-  const historied = reading.then((h) => set(h, { history: 'done' })).catch(() => set({}, { history: 'failed' }));
+  const historied = reading.then(({ read }) => set(read, { history: 'done' })).catch(() => set({}, { history: 'failed' }));
+  const counted = reading
+    .then(async ({ counter, read }) => set({ minted: read.capped ? null : await readMinted(address, counter, signal) }, { minted: 'done' }))
+    .catch(() => set({}, { minted: 'failed' }));
   const worked = Promise.all([readResources(address, signal, (readQdn) => set({ readQdn })), reading])
-    .then(([resources, { history }]) => set({ work: workOf(ownResources(resources, history)) }, { work: 'done' }))
+    .then(([resources, { read }]) => set({ work: workOf(ownResources(resources, read.history)) }, { work: 'done' }))
     .catch(() => set({}, { work: 'failed' }));
-  await Promise.all([historied, worked]);
+  await Promise.all([historied, worked, counted]);
 }
 
-const settled = (cv: Cv) => cv.parts.history !== 'reading' && cv.parts.work !== 'reading';
-const complete = (cv: Cv) => cv.parts.history === 'done' && cv.parts.work === 'done';
+const settled = (cv: Cv) => cv.parts.history !== 'reading' && cv.parts.work !== 'reading' && cv.parts.minted !== 'reading';
+const complete = (cv: Cv) => settled(cv) && cv.parts.history === 'done' && cv.parts.work === 'done';
 
 /** What to save of a CV read from the node, or null when it isn't all there. */
 export function snapshotOf(cv: Cv): Snapshot | null {
   if (!complete(cv) || !cv.history || !cv.work) return null;
-  return { at: cv.readAt || Date.now(), firstSeen: cv.firstSeen, capped: cv.capped, history: cv.history, work: cv.work };
+  return {
+    at: cv.readAt || Date.now(),
+    firstSeen: cv.firstSeen,
+    capped: cv.capped,
+    minted: cv.minted,
+    history: cv.history,
+    work: cv.work,
+  };
 }
 
 export type CvRead = {
@@ -298,10 +334,11 @@ export function useCv(address: string, saved: Snapshot | null | 'reading'): CvRe
       ...now,
       history: null,
       work: null,
+      minted: null,
       readTx: 0,
       readQdn: 0,
       readAt: 0,
-      parts: { ...now.parts, history: 'reading', work: 'reading' },
+      parts: { ...now.parts, history: 'reading', work: 'reading', minted: 'reading' },
     }));
     setLive(true);
     setAttempt((n) => n + 1);
@@ -317,7 +354,8 @@ export function useCv(address: string, saved: Snapshot | null | 'reading'): CvRe
             work: stand.work,
             capped: stand.capped,
             firstSeen: stand.firstSeen,
-            parts: { ...cv.parts, history: 'done', work: 'done' },
+            minted: stand.minted,
+            parts: { ...cv.parts, history: 'done', work: 'done', minted: 'done' },
           }
         : cv,
     [cv, stand],

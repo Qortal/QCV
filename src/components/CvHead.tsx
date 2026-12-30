@@ -1,7 +1,7 @@
 import type { ReactNode, Ref } from 'react';
 import type { Cv, PartState } from '../lib/cv/load';
 import { cx } from '../lib/cx';
-import { agoWords, formatCount, formatDate, formatMonth } from '../lib/format';
+import { agoWords, formatAmount, formatCount, formatDate, formatMoment } from '../lib/format';
 import { avatarOf, plainTile } from '../lib/images';
 import { Avatar, QdnImage } from './Avatar';
 import { Icon, type IconName } from './Icon';
@@ -63,7 +63,7 @@ export function CvHead({ cv, label, loading, photoRef, onPhoto, onCopyAddress, o
             {firstSeen ? (
               <li className="cv-chip">
                 <Icon name="calendar" size={16} />
-                <span>On Qortal since {formatMonth(firstSeen)}</span>
+                <span>On Qortal since {formatMoment(firstSeen)}</span>
               </li>
             ) : loading ? (
               <li className="skeleton cv-chip-wait" />
@@ -92,13 +92,25 @@ export function CvHead({ cv, label, loading, photoRef, onPhoto, onCopyAddress, o
 }
 
 /** The figures of a CV, each with its sign. */
-export function CvStats({ cv }: { cv: Cv }) {
-  const { parts, standing, history, work, groups, capped } = cv;
+export function CvStats({ cv, money }: { cv: Cv; /** With its QORT. */ money: boolean }) {
+  const { parts, standing, history, work, groups, capped, holdings, minted } = cv;
   const more = capped ? '+' : '';
   const least = capped ? 'At least this many: only the newest are read' : undefined;
   return (
-    <dl className="cv-stats">
+    <dl className={cx('cv-stats', !money && 'is-short')}>
       <Stat icon="bolt" k="Blocks minted" state={parts.account} v={standing ? formatCount(standing.blocksMinted) : ''} />
+      {money ? (
+        <>
+          <Stat
+            icon="coins"
+            k="QORT minted"
+            state={parts.minted}
+            v={minted === null ? '–' : formatAmount(minted)}
+            title={minted === null ? (capped ? 'It has more transactions than QCV reads' : 'Not in this saved copy') : undefined}
+          />
+          <Stat icon="wallet" k="QORT held" state={parts.holdings} v={holdings ? formatAmount(holdings.qort) : ''} />
+        </>
+      ) : null}
       <Stat icon="chain" k="Transactions" state={parts.history} v={history ? `${formatCount(history.made)}${more}` : ''} title={least} />
       <Stat icon="calendar" k="Active days" state={parts.history} v={history ? `${formatCount(history.activeDays)}${more}` : ''} title={least} />
       <Stat icon="work" k="Works on QDN" state={parts.work} v={work ? formatCount(work.total) : ''} />

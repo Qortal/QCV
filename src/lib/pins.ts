@@ -5,7 +5,7 @@
  * that it opens without reading everything again. Unpinning publishes over it.
  * Anyone can read them; only the name's owner can write theirs.
  */
-import { packSnapshot, parseSnapshot, SITES_MAX, type SavedCopy, type Snapshot } from './cv/snapshot';
+import { packSnapshot, parseSnapshot, SITES_MAX, type Owns, type SavedCopy, type Snapshot } from './cv/snapshot';
 import { jsonBase64, publish as publishAll, type Publish } from './hub';
 import { PICTURE_SERVICE, pictureIdentifier, pictureOf, showOwnCopy } from './images';
 import { cleanLinks, type CvLink } from './links';
@@ -212,7 +212,7 @@ export function recordOf(
   address: string,
   content: PinContent,
   times: Pick<Pin, 'pinnedAt' | 'updatedAt'>,
-  groups: readonly string[] | null,
+  owns: Owns,
 ): Published {
   const links = cleanLinks(content.links);
   const pictures = cleanPictures(content.pictures);
@@ -226,7 +226,7 @@ export function recordOf(
   };
   if (!content.saved) return base;
   for (const sites of [SITES_MAX, 20, 0]) {
-    const record = { ...base, snapshot: packSnapshot(content.saved, name, groups, sites) };
+    const record = { ...base, snapshot: packSnapshot(content.saved, name, owns, sites) };
     if (bytesOf(record) <= RECORD_MAX) return record;
   }
   return base;
@@ -237,7 +237,7 @@ export type NewPicture = { slot: number; dataUrl: string };
 
 /**
  * Pins the account's CV, or changes what is on it. Asks in Hub, once for all
- * of it. `groups`: the names of the groups it owns, when they were just read.
+ * of it. `owns`: the groups and names it owns, when they were just read.
  */
 export async function publishPin(
   name: string,
@@ -245,7 +245,7 @@ export async function publishPin(
   content: PinContent,
   before: Pin | null,
   added: readonly NewPicture[] = [],
-  groups: readonly string[] | null = null,
+  owns: Owns = { groups: null, names: null },
 ): Promise<PinnedCv> {
   const now = Date.now();
   const pictures = content.pictures.map((p) => (added.some((a) => a.slot === p.slot) ? { ...p, at: now } : p));
@@ -254,7 +254,7 @@ export async function publishPin(
     address,
     { ...content, pictures },
     { pinnedAt: before?.pinnedAt || now, updatedAt: now },
-    groups,
+    owns,
   );
   await publish(
     name,

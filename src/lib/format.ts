@@ -1,8 +1,11 @@
-/** Words for numbers and dates: "1,234", "3 Mar 2024", "Mar 2024", "2y". */
+/** Words for numbers and dates: "1,234", "1,234.56", "3 Mar 2024", "3 Mar 2024, 14:05 GMT", "Mar 2024". */
 
 const DAY = 86_400_000;
 const COUNT = new Intl.NumberFormat('en-GB');
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const MOMENT = { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' } as const;
+const TIME = new Intl.DateTimeFormat('en-GB', MOMENT);
+const TIME_ZONE = new Intl.DateTimeFormat('en-GB', { ...MOMENT, timeZoneName: 'short' });
 const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric' });
 
 export function formatCount(n: number): string {
@@ -11,6 +14,16 @@ export function formatCount(n: number): string {
 
 export function formatDate(at: number): string {
   return DATE.format(at);
+}
+
+/** The exact time here; `zone` says whose time it is. */
+export function formatMoment(at: number, zone = false): string {
+  return (zone ? TIME_ZONE : TIME).format(at);
+}
+
+/** An amount of QORT or an asset: to the hundredth, and small ones in full. */
+export function formatAmount(n: number): string {
+  return n.toLocaleString('en-GB', { maximumFractionDigits: n >= 1 ? 2 : 8 });
 }
 
 export function formatMonth(at: number): string {

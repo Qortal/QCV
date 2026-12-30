@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { snapshotOf, useCv, type Cv, type PartState } from '../lib/cv/load';
 import { experienceOf, profileOf, skillsOf } from '../lib/cv/profile';
+import { ownedNames } from '../lib/cv/owned';
+import type { Owns } from '../lib/cv/snapshot';
 import { workLink, type AppWork, type Site } from '../lib/cv/work';
 import { cx } from '../lib/cx';
 import { formatDate, shortAddress } from '../lib/format';
 import { canAskHub, copyText, errorText, isDecline, openInHub, saveFile } from '../lib/hub';
 import { avatarOf, letterTile, NO_AVATAR, pictureOf } from '../lib/images';
-import { canNominate, explorerLink, nominateLink, type Viewer } from '../lib/minters';
+import { assetLink, canNominate, explorerLink, nominateLink, type Viewer } from '../lib/minters';
 import type { CvPicture } from '../lib/pictures';
 import { publishPin, readPin, type PinnedCv } from '../lib/pins';
 import { shareLink, whoFor } from '../lib/router';
@@ -15,7 +17,7 @@ import { QdnImage } from './Avatar';
 import { ChooseSections } from './ChooseSections';
 import { ConnectionsWeb } from './ConnectionsWeb';
 import { CvHead, CvStats } from './CvHead';
-import { AboutText, GroupRow, InkLine, Shown, Skills, Timeline, WorkTile } from './CvParts';
+import { AboutText, AssetTile, GroupRow, InkLine, NameRow, Shown, Skills, Timeline, WorkTile } from './CvParts';
 import { Icon } from './Icon';
 import { LinkCard } from './LinkCard';
 import { PhotoView } from './PhotoView';
@@ -31,7 +33,7 @@ type Props = {
   onHide: (hidden: ReadonlySet<SectionId>) => void;
 };
 
-const ownGroups = (cv: Cv) => cv.groups?.filter((g) => g.owner).map((g) => g.name) ?? null;
+const ownsOf = (cv: Cv): Owns => ({ groups: cv.groups?.filter((g) => g.owner).map((g) => g.name) ?? null, names: cv.owned });
 
 /** An account's CV. Give it the address as its key: each account starts afresh. */
 export function CvSheet({ address, viewer, hidden, onHide }: Props) {
@@ -43,7 +45,7 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
   // What was read just now is already the copy others see: nothing to save.
   const justSaved = Boolean(mine && fresh?.readAt && pinned?.saved && pinned.saved.at >= fresh.readAt);
   const shownAt = justSaved ? pinned!.saved!.at : savedAt;
-  const { name, parts, history, groups, work } = cv;
+  const { name, parts, history, groups, work, holdings, minted } = cv;
   const label = name || shortAddress(address);
   const toast = useToast();
   const ids = useId();
@@ -83,6 +85,7 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
     ...(work?.apps ?? []),
     ...(work?.sites.filter((s) => s.kind === 'website') ?? []),
   ];
+  const owned = ownedNames(cv.owned ?? [], history?.names ?? [], name);
   const links = pinned?.links ?? [];
   const pictures = pinned?.pictures ?? [];
 
@@ -128,7 +131,7 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
       if (!pinned) return;
       setSaveStep('hub');
       try {
-        setPin(await publishPin(from.name, address, { ...pinned, saved: snapshotOf(from) }, pinned, [], ownGroups(from)));
+        setPin(await publishPin(from.name, address, { ...pinned, saved: snapshotOf(from) }, pinned, [], ownsOf(from)));
         toast('Saved. Others see this version in a few minutes.');
       } catch (e) {
         if (!isDecline(e)) toast(`Couldn’t save it: ${errorText(e)}`, 'error');
@@ -149,9 +152,9 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
   // The new read is in: on to Hub with it.
   useEffect(() => {
     if (saveStep !== 'reading') return;
-    if (fresh && cv.named && parts.groups !== 'reading') void saveCopy(fresh);
+    if (fresh && cv.named && parts.groups !== 'reading' && parts.names !== 'reading') void saveCopy(fresh);
     else if (failed) setSaveStep(null);
-  }, [saveStep, fresh, failed, cv.named, parts.groups, saveCopy]);
+  }, [saveStep, fresh, failed, cv.named, parts.groups, parts.names, saveCopy]);
 
   const closePhoto = useCallback(() => {
     setPhoto(null);
@@ -184,7 +187,7 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
     ...(pictures.length ? [] : ['pictures' as const]),
     ...(links.length ? [] : ['links' as const]),
   ];
-  const aside = (['links', 'skills', 'groups'] as const).some((id) => !hidden.has(id) && !absent.includes(id));
+  const aside = (['links', 'skills', 'names', 'groups'] as const).some((id) => !hidden.has(id) && !absent.includes(id));
 
   return (
     <>
@@ -242,7 +245,7 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
           ) : null}
         </CvHead>
 
-        <CvStats cv={cv} />
+        <CvStats cv={cv} money={!hidden.has('holdings')} />
 
         {/* A CV that opens from its saved copy, and what its owner or a reader can do about its age. */}
         {pinned && !loading && (shownAt || (mine && fresh)) ? (
@@ -251,8 +254,10 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
             <p>
               {shownAt
                 ? mine
-                  ? `This is the copy you saved on ${formatDate(shownAt)}. It’s what others see.`
-                  : `Saved by ${label} on ${formatDate(shownAt)}. Level, blocks minted and groups are from now.`
+                  ? `This is the copy you saved on ${formatDate(shownAt)}. It’s what others see.${
+                      minted === null && !cv.capped ? ' It’s from before QCV showed QORT minted and all your names: update it to add them.' : ''
+                    }`
+                  : `Saved by ${label} on ${formatDate(shownAt)}. Level, blocks minted, holdings, names and groups are from now.`
                 : pinned.saved
                   ? `This is your CV now. Others see the copy from ${formatDate(pinned.saved.at)}.`
                   : 'Your pinned CV has no saved copy yet. Save this one and it opens at once for everyone.'}
@@ -350,6 +355,22 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
                 <p className="cv-muted">Nothing published on QDN yet.</p>
               ),
             )}
+            {section('holdings', 'Q-Assets', parts.holdings, () => (
+              <>
+                {holdings?.assets.length ? (
+                  <Shown items={holdings.assets} max={6} className="cv-work">
+                    {(a) => <AssetTile key={a.id} asset={a} onOpen={open && (() => open(assetLink(address, a.id)))} />}
+                  </Shown>
+                ) : (
+                  <p className="cv-muted">No Q-Assets now.</p>
+                )}
+                {minted ? (
+                  <p className="cv-more">
+                    QORT minted is worked out from the balance and every transaction, as the chain keeps no record of it.
+                  </p>
+                ) : null}
+              </>
+            ))}
             {section('connections', 'Connections', parts.history, () =>
               history?.peers.length ? (
                 <ConnectionsWeb history={history} name={name} label={label} />
@@ -360,7 +381,7 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
           </div>
 
           {aside ? (
-            <aside className="cv-aside" aria-label="Links, skills and groups">
+            <aside className="cv-aside" aria-label="Links, skills, names and groups">
               {links.length
                 ? section('links', 'Links', 'done', () => (
                     <ul className="cv-links">
@@ -374,6 +395,15 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
                 : null}
               {section('skills', 'Skills', parts.history, () =>
                 skills.length ? <Skills skills={skills} /> : <p className="cv-muted">No transactions yet.</p>,
+              )}
+              {section('names', 'Names', parts.names, () =>
+                owned.length ? (
+                  <Shown items={owned} max={5} className="cv-groups">
+                    {(n) => <NameRow key={n.name} owned={n} primary={n.name === name} />}
+                  </Shown>
+                ) : (
+                  <p className="cv-muted">No registered name.</p>
+                ),
               )}
               {section('groups', 'Groups', parts.groups, () =>
                 groups?.length ? (
@@ -415,7 +445,7 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
           address={address}
           pin={pinned}
           copy={fresh ? snapshotOf(fresh) : (pinned?.saved ?? null)}
-          groups={ownGroups(cv)}
+          owns={ownsOf(cv)}
           onChange={setPin}
           onClose={() => setPinOpen(false)}
         />

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import type { Snapshot } from '../lib/cv/snapshot';
+import type { Owns, Snapshot } from '../lib/cv/snapshot';
 import { formatCount } from '../lib/format';
 import { errorText, isDecline } from '../lib/hub';
 import { NOTHING, pictureOf } from '../lib/images';
@@ -16,8 +16,8 @@ type Props = {
   pin: PinnedCv | null;
   /** The copy of the CV to save with it. */
   copy: Snapshot | null;
-  /** The groups the account owns, when they were read. */
-  groups: readonly string[] | null;
+  /** The groups and names the account owns, when they were read. */
+  owns: Owns;
   onChange: (pin: PinnedCv | null) => void;
   onClose: () => void;
 };
@@ -27,7 +27,7 @@ type EditedPicture = CvPicture & { dataUrl?: string };
 type EditedLink = { id: number; title: string; url: string };
 
 /** Write about yourself, add pictures and links, and pin your CV; change or unpin it later. */
-export function PinDialog({ name, address, pin, copy, groups, onChange, onClose }: Props) {
+export function PinDialog({ name, address, pin, copy, owns, onChange, onClose }: Props) {
   const [about, setAbout] = useState(pin?.about ?? '');
   const [pictures, setPictures] = useState<EditedPicture[]>(pin?.pictures ?? []);
   const [links, setLinks] = useState<EditedLink[]>(() => (pin?.links ?? []).map((l, id) => ({ id, ...l })));
@@ -66,7 +66,7 @@ export function PinDialog({ name, address, pin, copy, groups, onChange, onClose 
           pictures: pictures.map(({ slot, at, text }) => ({ slot, at: at || Date.now(), text })),
           saved: copy,
         };
-        onChange(await publishPin(name, address, content, pin, added, groups));
+        onChange(await publishPin(name, address, content, pin, added, owns));
         toast(pin ? 'Saved. Others see the change in a few minutes.' : 'Your CV is pinned. Others see it in a few minutes.');
       } else {
         await publishUnpin(name, address);

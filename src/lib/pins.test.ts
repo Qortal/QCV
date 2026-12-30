@@ -149,6 +149,7 @@ it('fits a record in what a node takes, whoever it is for', () => {
   const saved: Snapshot = {
     at: 1_798_000_000_000,
     firstSeen: 1_598_000_000_000,
+    minted: null,
     capped: true,
     history: {
       made: 20_000,
@@ -159,18 +160,23 @@ it('fits a record in what a node takes, whoever it is for', () => {
       oldest: 1_598_000_000_000,
       peers: many(900, (i) => ({ address: A(`peer${'abcdefghij'[i % 10]}${'klmnopqrst'[Math.floor(i / 10) % 10]}`), count: 9, received: i % 3, sent: (i + 1) % 3 })),
       peerTotals: { in: 300, out: 300, both: 300 },
-      names: [],
+      names: many(400, (i) => ({ name: `${'漢'.repeat(20)}${i}`, at: 1_798_000_000_000, how: 'registered' })),
+      firstName: { name: 'ada', at: 1_598_000_000_000, how: 'registered' },
       groupsStarted: many(200, (i) => ({ name: '🌱'.repeat(20), at: i + 1 })),
       minterAdminAt: null,
     },
     work: { sites: many(300, (i) => ({ kind: 'Q-App', name: `${'ü'.repeat(35)}${i}`, since: 1_798_000_000_000 })), apps: [], total: 300 },
   };
   const links = many(6, (i) => ({ title: '漢'.repeat(60), url: `https://example.org/${i}${'x'.repeat(270)}` }));
-  const body = recordOf('ada', A('ten'), content('漢'.repeat(1_000), { links, saved }), { pinnedAt: 1, updatedAt: 1 }, null);
+  const body = recordOf('ada', A('ten'), content('漢'.repeat(1_000), { links, saved }), { pinnedAt: 1, updatedAt: 1 }, {
+    groups: null,
+    names: saved.history.names.map((n) => n.name),
+  });
   expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThanOrEqual(25_000);
   const read = parseRecord(JSON.parse(JSON.stringify(body)))!;
   expect(read.about).toHaveLength(1_000);
   expect(read.saved?.work.total).toBe(300);
+  expect(read.saved?.history.firstName?.name).toBe('ada');
   expect(read.saved?.history.peerTotals).toEqual({ in: 300, out: 300, both: 300 });
 });
 

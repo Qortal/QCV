@@ -26,6 +26,11 @@ export const avatarOf = (name: string): ImageRef => refTo('THUMBNAIL', name, 'qo
 export const groupAvatarOf = (owner: string, groupId: number): ImageRef =>
   refTo('THUMBNAIL', owner, `qortal_group_avatar_${groupId}`);
 
+/** What the Q-Assets app calls an asset's picture. */
+export const assetImageName = (id: number, asset: string): string => `asset${id}_${asset}_aavatar`;
+export const assetImageOf = (name: string, id: number, asset: string): ImageRef =>
+  refTo('IMAGE', name, encodeURIComponent(assetImageName(id, asset)));
+
 export const PICTURE_SERVICE = 'IMAGE';
 /** Never change these: published pictures are found by them. */
 export const pictureIdentifier = (slot: number): string => `qcv-picture-${slot}`;

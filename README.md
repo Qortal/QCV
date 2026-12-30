@@ -1,6 +1,7 @@
 # QCV
 
-A CV for anyone on Qortal, made from what is public on the chain and QDN. Look up a name or address,
+A CV for anyone on Qortal, made from what is public on the chain and QDN: who they are, what they made,
+hold and minted, and since when. Look up a name or address,
 or sign in through Qortal Hub for your own. Save it as a PDF or share a link to it.
 
 Anyone can pin their CV, minter or not, with a few words about themselves, up to three pictures and links.
@@ -49,8 +50,16 @@ One `JSON` resource for each account, identifier `qcv-cv`, under its primary nam
 `links`, `pictures` and `snapshot` may be missing. A record is kept under 25,000 bytes. Each picture is an
 `IMAGE` resource of its own, identifier `qcv-picture-1` to `-3`; `at` is when it was last changed.
 
-`snapshot` holds what takes long to read: the counts of transactions, the connections, and the work on QDN.
-The level, blocks minted, MINTER membership and groups are always read from the node.
+`snapshot` holds what takes long to read: the counts of transactions, QORT minted, when each name was got,
+the connections, and the work on QDN. The level, blocks minted, MINTER membership, groups, QORT and Q-Assets
+held, and which names the account owns are always read from the node.
+
+## QORT minted
+
+The chain keeps no record of what an account earned by minting. QCV works it out (`src/lib/cv/qort.ts`,
+`minted.ts`): the balance now, less all that the account's transactions moved, fees and settled asset orders
+included. What is left reached it as block rewards. An account that never minted comes to exactly 0. With over
+60,000 transactions an account's aren't all read, and QCV gives no figure.
 
 Unpinning publishes `"removed": true` over the record with an empty text. A pin counts only while the name
 that published it is the primary name of `address`.
