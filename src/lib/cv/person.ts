@@ -1,6 +1,6 @@
 /** Another account on a CV: its name, a link to its CV, and how many payments there were. */
 import type { MouseEvent } from 'react';
-import { formatCount, plural, shortAddress } from '../format';
+import { formatAmount, formatCount, plural, shortAddress } from '../format';
 import { usePrimaryName } from '../names';
 import { hrefOf, navigate, whoFor } from '../router';
 import { sideOf, type Peer } from './history';
@@ -25,4 +25,14 @@ export function usePerson(address: string) {
 /** "12 payments", or both ways: "8 in, 4 out". */
 export function peerWords(p: Peer): string {
   return sideOf(p) === 'both' ? `${formatCount(p.received)} in, ${formatCount(p.sent)} out` : plural(p.count, 'payment');
+}
+
+/** The QORT that went each way there was a payment; null until it is known. */
+export function peerQort(p: Peer): { way: 'received' | 'sent'; amount: string }[] | null {
+  if (!p.qort) return null;
+  const amount = (n: number) => (n ? `${formatAmount(n)} QORT` : 'no QORT');
+  return [
+    ...(p.received ? [{ way: 'received' as const, amount: amount(p.qort.in) }] : []),
+    ...(p.sent ? [{ way: 'sent' as const, amount: amount(p.qort.out) }] : []),
+  ];
 }

@@ -1,6 +1,6 @@
 import { MINTER_GROUP } from '../minters';
 import { familyOf, type Family } from './families';
-import { QortLedger } from './qort';
+import { atomic, QORT, QortLedger, toQort } from './qort';
 
 /** A transaction as `/transactions/search` gives it: only the fields a CV uses. */
 export type RawTx = {
@@ -47,7 +47,14 @@ export const firstOf = (names: readonly NameEvent[]): NameEvent | null =>
   names.reduce<NameEvent | null>((first, n) => (first && first.at <= n.at ? first : n), null);
 
 /** Another account it traded payments with: how many payments, and how many each way. */
-export type Peer = { address: string; count: number; received: number; sent: number };
+export type Peer = {
+  address: string;
+  count: number;
+  received: number;
+  sent: number;
+  /** The QORT in them. Not in a saved copy: anyone can write any figure in one, so it is always read from the chain. */
+  qort?: { in: number; out: number };
+};
 
 /** Who paid whom: it received only, it sent only, or both. */
 export type Side = 'in' | 'out' | 'both';
@@ -90,6 +97,9 @@ export type Peers = Pick<History, 'peers' | 'peerTotals'>;
 /** How many accounts that is, on every side. */
 export const peerCount = ({ peerTotals: t }: Peers) => t.in + t.out + t.both;
 
+/** False for a saved copy: it has the first few of each side, without the QORT. */
+export const isWhole = (p: Peers) => p.peers.length >= peerCount(p) && p.peers.every((x) => x.qort);
+
 /** Months since year 0 (UTC). */
 export function monthIndex(at: number): number {
   const d = new Date(at);
@@ -117,7 +127,7 @@ function isPerson(address: string | null | undefined): address is string {
 export class HistoryCounter {
   private readonly seen = new Set<string>();
   private readonly days = new Set<number>();
-  private readonly peers = new Map<string, Peer>();
+  private readonly peers = new Map<string, Peer & { atoms: { in: bigint; out: bigint } }>();
   private readonly months = new Map<number, number>();
   private readonly families: Partial<Record<Family, number>> = {};
   private readonly names: NameEvent[] = [];
@@ -150,11 +160,12 @@ export class HistoryCounter {
     if (tx.type === 'ADD_GROUP_ADMIN' && tx.groupId === MINTER_GROUP && tx.member === this.address && took) {
       this.minterAdminAt = Math.max(this.minterAdminAt ?? 0, at);
     }
-    const way = tx.creatorAddress === this.address ? 'sent' : 'received';
-    for (const address of this.peersOf(tx)) {
-      const peer = this.peers.get(address) ?? { address, count: 0, received: 0, sent: 0 };
+    const [way, side] = tx.creatorAddress === this.address ? (['sent', 'out'] as const) : (['received', 'in'] as const);
+    for (const [address, atoms] of this.paymentsOf(tx)) {
+      const peer = this.peers.get(address) ?? { address, count: 0, received: 0, sent: 0, atoms: { in: 0n, out: 0n } };
       peer.count += 1;
       peer[way] += 1;
+      if (took) peer.atoms[side] += atoms;
       this.peers.set(address, peer);
     }
 
@@ -173,13 +184,17 @@ export class HistoryCounter {
     if (tx.type === 'ISSUE_ASSET' && tx.assetId && tx.assetName && took) this.assetsIssued.push({ id: tx.assetId, name: tx.assetName.trim(), at });
   }
 
-  /** The other side of a payment. */
-  private peersOf(tx: RawTx): string[] {
+  /** The other side of a payment (many, for one to many), with the QORT each paid or got: none in one of a Q-Asset. */
+  private paymentsOf(tx: RawTx): Map<string, bigint> {
+    const out = new Map<string, bigint>();
+    if (familyOf(tx.type ?? '') !== 'payments') return out;
     const from = tx.creatorAddress;
-    const to = tx.type === 'MULTI_PAYMENT' ? (tx.payments ?? []).map((p) => p.recipient) : [tx.recipient];
-    if (familyOf(tx.type ?? '') !== 'payments') return [];
-    if (from === this.address) return [...new Set(to)].filter(isPerson).filter((a) => a !== this.address);
-    return to.includes(this.address) && isPerson(from) ? [from] : [];
+    for (const p of tx.type === 'MULTI_PAYMENT' ? (tx.payments ?? []) : [tx]) {
+      const other = from === this.address ? p.recipient : p.recipient === this.address ? from : null;
+      if (!isPerson(other) || other === this.address) continue;
+      out.set(other, (out.get(other) ?? 0n) + ((p.assetId ?? QORT) === QORT ? atomic(p.amount) : 0n));
+    }
+    return out;
   }
 
   /** How many different transactions it has counted. */
@@ -189,7 +204,7 @@ export class HistoryCounter {
 
   result(): History {
     const peers = [...this.peers.values()]
-      .map((p) => ({ ...p }))
+      .map(({ atoms, ...p }): Peer => ({ ...p, qort: { in: toQort(atoms.in), out: toQort(atoms.out) } }))
       .sort((a, b) => b.count - a.count || a.address.localeCompare(b.address));
     const peerTotals: Record<Side, number> = { in: 0, out: 0, both: 0 };
     for (const peer of peers) peerTotals[sideOf(peer)] += 1;
