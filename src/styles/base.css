@@ -194,6 +194,12 @@ main:focus {
   max-width: 420px;
   margin-inline: auto;
 }
+.top-theme {
+  margin-left: auto;
+}
+.top.has-search .top-theme {
+  margin-left: 0;
+}
 .top-pinned[aria-current] {
   background: var(--qp-selected);
 }

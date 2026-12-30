@@ -10,6 +10,7 @@ import { cx } from './lib/cx';
 import { askUserAddress, canAskHub, errorText, isDecline } from './lib/hub';
 import { readViewer, type Viewer } from './lib/minters';
 import { hrefOf, navigate, useRoute, type Route } from './lib/router';
+import { setTheme, useTheme } from './lib/theme';
 
 const NONE: ReadonlySet<SectionId> = new Set();
 
@@ -20,6 +21,8 @@ export function App() {
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [asking, setAsking] = useState(false);
   const [hidden, setHidden] = useState(NONE);
+  const theme = useTheme();
+  const other = theme === 'dark' ? 'light' : 'dark';
   const mainRef = useRef<HTMLElement>(null);
   const where = route.page === 'cv' ? route.who : route.page === 'pinned' ? '/pinned' : '';
   const lastWhere = useRef(where);
@@ -89,6 +92,15 @@ export function App() {
             ) : null}
           </>
         ) : null}
+        <button
+          type="button"
+          className="icon-btn top-theme"
+          aria-label={`Use the ${other} theme`}
+          title={`Use the ${other} theme`}
+          onClick={() => setTheme(other)}
+        >
+          <Icon name={other === 'light' ? 'sun' : 'moon'} />
+        </button>
       </header>
       <main className="page" ref={mainRef} tabIndex={-1}>
         {route.page === 'cv' ? (
