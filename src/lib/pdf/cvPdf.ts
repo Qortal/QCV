@@ -48,7 +48,6 @@ const KEEP_WHOLE = [
   'img',
   '.cv-photo',
   '.cv-section-title',
-  '.cv-end-title',
   '.cv-tl-year',
   '.cv-tl-item',
   '.cv-work > li',
@@ -246,7 +245,7 @@ function measure(copy: HTMLElement, win: Window): Layout {
   copy.querySelectorAll(KEEP_WHOLE).forEach((el) => {
     const r = el.getBoundingClientRect();
     if (r.height <= 0) return;
-    const extra = el.matches('.cv-section-title, .cv-end-title, .cv-tl-year') ? KEEP_WITH_TITLE : 0;
+    const extra = el.matches('.cv-section-title, .cv-tl-year') ? KEEP_WITH_TITLE : 0;
     whole.push({
       top: r.top - box.top,
       bottom: Math.min(height, r.bottom - box.top + extra),

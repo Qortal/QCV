@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cleanChoices, everyStep, experienceOf, type ExperienceFacts } from './experience';
+import { byYear, cleanChoices, everyStep, experienceOf, type ExperienceFacts } from './experience';
 import type { History } from './history';
 
 const at = (y: number, m: number, d = 1) => Date.UTC(y, m - 1, d, 12);
@@ -113,6 +113,14 @@ it('shows just what the owner chose, by date, with their words', () => {
 
 it('goes back to its own choice when nothing the owner chose is left', () => {
   expect(titles(facts(), [{ key: 'name:sold', note: '' }])).toEqual(titles(facts()));
+});
+
+it('puts a year on both sides in turn, from the left, and years with one step on alternating sides', () => {
+  const steps = [2026, 2026, 2026, 2025, 2024, 2023, 2021, 2021].map((y, i) => ({ ...everyStep(facts())[0]!, key: `${i}`, at: at(y, 6) }));
+  const years = byYear(steps).map((y) => `${y.year} ${y.items.map((x) => (x.left ? 'L' : 'R')).join('')}`);
+  expect(years).toEqual(['2026 LRL', '2025 R', '2024 L', '2023 R', '2021 LR']);
+  expect(byYear(steps).flatMap((y) => y.items.map((x) => x.i))).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  expect(byYear([])).toEqual([]);
 });
 
 it('reads choices whatever is published in their place', () => {
