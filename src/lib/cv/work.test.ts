@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nameQueries, ownResources } from './load';
-import { appHome, appOf, isTestName, itemsOf, workLink, workOf } from './work';
+import { appHome, appOf, isTestName, itemsOf, newestFirst, workLink, workOf } from './work';
 import type { History } from './history';
 
 const app = (service: string, id: string) => appOf(service, id)?.app ?? null;
@@ -50,6 +50,17 @@ describe('workOf', () => {
     expect([...w.byName]).toEqual([['ada', 2], ['Ada Shop', 1], ['Q-Ada', 1], ['Q-Ada-TEST', 1]]);
     expect(w.apps).toMatchObject([{ app: 'Q-Tube', count: 2, since: 10, latest: 90 }]);
     expect(w.total).toBe(4);
+  });
+
+  it('dates a site by its last update, and lists all of it with the newest first', () => {
+    const w = workOf([
+      { name: 'Q-Ada', service: 'APP', created: 7, updated: 60 },
+      { name: 'Q-New', service: 'APP', created: 50 },
+      { name: 'Ada Shop', service: 'WEBSITE', created: 5 },
+      { name: 'ada', service: 'VIDEO', identifier: 'qtube_vid_a', created: 20, updated: 55 },
+    ]);
+    expect(w.sites[0]).toMatchObject({ name: 'Q-Ada', since: 7, latest: 60 });
+    expect(newestFirst(w).map((x) => ('kind' in x ? x.name : x.app))).toEqual(['Q-Ada', 'Q-Tube', 'Q-New', 'Ada Shop']);
   });
 
   it('opens the page of the name that published the most', () => {

@@ -93,7 +93,8 @@ export function Timeline({ steps }: { steps: readonly Step[] }) {
 /** A Q-App, a website, or everything made with one app. Opens it when there is something to open. */
 export function WorkTile({ work, onOpen }: { work: Site | AppWork; onOpen: (() => void) | null }) {
   const site = 'kind' in work;
-  const since = work.since ? ` · since ${formatMonth(work.since)}` : '';
+  // Newest first, so the date is the newest too; when it began is said on hover.
+  const dates = work.since ? `First published ${formatDate(work.since)}, last ${formatDate(work.latest)}` : undefined;
   const title = site ? work.name : plural(work.count, work.one, work.many);
   const where = site ? (work.kind === 'Q-App' ? 'Q-App' : 'Website') : work.on;
   const body = (
@@ -101,9 +102,9 @@ export function WorkTile({ work, onOpen }: { work: Site | AppWork; onOpen: (() =
       <Avatar name={(site ? work.name : work.logo) ?? ''} size={44} className="cv-work-logo" />
       <span className="cv-work-text">
         <strong>{title}</strong>
-        <span>
+        <span title={dates}>
           {where}
-          {since}
+          {work.latest ? ` · ${formatDate(work.latest)}` : ''}
         </span>
       </span>
     </>
