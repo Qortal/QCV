@@ -4,7 +4,7 @@ import { experienceOf, profileOf, skillsOf } from '../lib/cv/profile';
 import { ownedNames } from '../lib/cv/owned';
 import type { Owns } from '../lib/cv/snapshot';
 import { useMinted } from '../lib/cv/useMinted';
-import { workLink, type AppWork, type Site } from '../lib/cv/work';
+import { newestFirst, workLink, type AppWork, type Site } from '../lib/cv/work';
 import { cx } from '../lib/cx';
 import { formatDate, shortAddress } from '../lib/format';
 import { canAskHub, copyText, errorText, isDecline, openInHub, saveFile } from '../lib/hub';
@@ -85,12 +85,7 @@ export function CvSheet({ address, viewer, asking, onSignIn, hidden, onHide }: P
   const profile = useMemo(() => profileOf(cv), [cv]);
   const steps = useMemo(() => experienceOf(cv), [cv]);
   const skills = useMemo(() => (history ? skillsOf(history) : []), [history]);
-  // Their own Q-Apps, then what they made with other people's, then websites.
-  const works: (Site | AppWork)[] = [
-    ...(work?.sites.filter((s) => s.kind === 'Q-App') ?? []),
-    ...(work?.apps ?? []),
-    ...(work?.sites.filter((s) => s.kind === 'website') ?? []),
-  ];
+  const works = useMemo(() => (work ? newestFirst(work) : []), [work]);
   const owned = ownedNames(cv.owned ?? [], history?.names ?? [], name, work?.byName);
   const links = pinned?.links ?? [];
   const pictures = pinned?.pictures ?? [];
@@ -365,7 +360,7 @@ export function CvSheet({ address, viewer, asking, onSignIn, hidden, onHide }: P
                 <p className="cv-muted">No transactions of its own yet.</p>
               ),
             )}
-            {section('work', 'Work on QDN', parts.work, () =>
+            {section('work', 'Published on QDN', parts.work, () =>
               works.length ? (
                 <Shown items={works} max={10} className="cv-work">
                   {(w) => <WorkTile key={'kind' in w ? `${w.kind}-${w.name}` : w.app} work={w} onOpen={openWork(w)} />}

@@ -122,7 +122,7 @@ export function CvStats({ cv, minted, onRead }: { cv: Cv; minted: Minted | null;
       ) : null}
       <Stat icon="chain" k="Transactions" state={parts.history} v={history ? `${formatCount(history.made)}${more}` : ''} title={least} />
       <Stat icon="calendar" k="Active days" state={parts.history} v={history ? `${formatCount(history.activeDays)}${more}` : ''} title={least} />
-      <Stat icon="work" k="Works on QDN" state={parts.work} v={work ? formatCount(work.total) : ''} />
+      <Stat icon="work" k="Published on QDN" state={parts.work} v={work ? formatCount(work.total) : ''} />
       <Stat icon="groups" k="Groups" state={parts.groups} v={groups ? formatCount(groups.length) : ''} />
       <Stat
         icon="history"

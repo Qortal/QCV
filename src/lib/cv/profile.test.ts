@@ -32,7 +32,7 @@ const facts = (over: Partial<CvFacts> = {}): CvFacts => ({
     { id: 694, name: 'MINTER', members: 600, ownerName: '', owner: false, admin: false },
   ],
   work: {
-    sites: [{ kind: 'Q-App', name: 'Q-Ada', since: at(2025, 2) }],
+    sites: [{ kind: 'Q-App', name: 'Q-Ada', since: at(2025, 2), latest: at(2025, 2) }],
     apps: [{ app: 'Q-Tube', on: 'Q-Tube', logo: 'Q-Tube', one: 'video', many: 'videos', count: 14, since: at(2024, 6), latest: at(2026, 1), name: 'ada' }],
     byName: new Map(),
     total: 15,

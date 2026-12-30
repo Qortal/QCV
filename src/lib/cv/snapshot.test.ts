@@ -31,7 +31,7 @@ const snapshot: Snapshot = {
     minterAdminAt: null,
   },
   work: {
-    sites: [{ kind: 'Q-App', name: 'Q-Ada', since: NOW - 50 * DAY }],
+    sites: [{ kind: 'Q-App', name: 'Q-Ada', since: NOW - 50 * DAY, latest: NOW - 2 * DAY }],
     apps: [{ app: 'Q-Tube', on: 'Q-Tube', logo: 'Q-Tube', one: 'video', many: 'videos', count: 14, since: 5, latest: 9, name: 'ada' }],
     byName: new Map([['ada-shop', 90], ['ada', 14]]),
     total: 15,
@@ -61,6 +61,11 @@ it('opens a copy from before all the names were in it', () => {
     history: { ...snapshot.history, names: snapshot.history.names.slice(0, 1), firstName: null },
     work: { ...snapshot.work, byName: new Map() },
   });
+});
+
+it('takes a site from an older copy as last updated when it was published', () => {
+  const old = { ...published(), sites: [['app', 'Q-Ada', 5]] };
+  expect(parseSnapshot(old)!.work.sites).toEqual([{ kind: 'Q-App', name: 'Q-Ada', since: 5, latest: 5 }]);
 });
 
 it('is nothing without a copy, or with something else in its place', () => {
@@ -93,7 +98,7 @@ it('takes nothing in it on trust', () => {
   expect(read.history.firstName).toBeNull();
   expect([...read.work.byName]).toEqual([['ok', 3]]);
   expect(read.history.groupsStarted).toEqual([]);
-  expect(read.work.sites).toEqual([{ kind: 'Q-App', name: 'Q-Ada', since: 0 }]);
+  expect(read.work.sites).toEqual([{ kind: 'Q-App', name: 'Q-Ada', since: 0, latest: 0 }]);
   expect(read.work.apps.map((a) => [a.app, a.name])).toEqual([['Torq', '']]);
   expect(read.work.total).toBe(3);
 });

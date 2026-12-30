@@ -36,7 +36,8 @@ export type AppWork = {
   name: string;
 };
 
-export type Site = { kind: 'Q-App' | 'website'; name: string; since: number };
+/** `latest`: when it was last published or updated. */
+export type Site = { kind: 'Q-App' | 'website'; name: string; since: number; latest: number };
 
 export type Work = {
   sites: Site[];
@@ -174,6 +175,7 @@ export function workOf(resources: readonly Resource[]): Work {
     const svc = (r.service ?? '').toUpperCase();
     const id = (r.identifier ?? '').trim();
     const at = r.created || r.updated || 0;
+    const latest = Math.max(at, r.updated ?? 0);
     const key = `${name}\n${svc}\n${id}`;
     if (!name || r.size === DELETED_SIZE || seen.has(key)) continue;
     seen.add(key);
@@ -181,13 +183,16 @@ export function workOf(resources: readonly Resource[]): Work {
     if (svc === 'APP' || svc === 'WEBSITE') {
       if (isTestName(name)) continue;
       const site = sites.get(`${svc}\n${name}`);
-      if (!site) sites.set(`${svc}\n${name}`, { kind: svc === 'APP' ? 'Q-App' : 'website', name, since: at });
-      else if (at > 0 && (site.since === 0 || at < site.since)) site.since = at;
+      if (!site) {
+        sites.set(`${svc}\n${name}`, { kind: svc === 'APP' ? 'Q-App' : 'website', name, since: at, latest });
+        continue;
+      }
+      if (at > 0 && (site.since === 0 || at < site.since)) site.since = at;
+      site.latest = Math.max(site.latest, latest);
       continue;
     }
     const app = appOf(svc, id);
     if (!app) continue;
-    const latest = Math.max(at, r.updated ?? 0);
     const by = names.get(app.app) ?? new Map<string, number>();
     names.set(app.app, by.set(name, (by.get(name) ?? 0) + 1));
     const work = apps.get(app.app);
@@ -211,6 +216,11 @@ export function workOf(resources: readonly Resource[]): Work {
     ),
     apps: [...apps.values()].sort((a, b) => b.count - a.count || a.app.localeCompare(b.app)),
   };
+}
+
+/** Q-Apps, websites and what was made with each app, the last published or updated first. */
+export function newestFirst(work: Pick<Work, 'sites' | 'apps'>): (Site | AppWork)[] {
+  return [...work.sites, ...work.apps].sort((a, b) => b.latest - a.latest);
 }
 
 /** One piece of work, for a list of them. */

@@ -45,8 +45,8 @@ export type SavedCopy = {
   /** [group, when it was started]. */
   started: [string, number][];
   adminAt?: number;
-  /** ['app' or 'website', name, since]. */
-  sites: ['app' | 'website', string, number][];
+  /** ['app' or 'website', name, since, latest]. */
+  sites: ['app' | 'website', string, number, number][];
   /** [app, pieces, since, latest, the name that published the most of them]. */
   apps: [string, number, number, number, string][];
   works: number;
@@ -68,6 +68,7 @@ export function packSnapshot(s: Snapshot, name: string, owns: Owns, sites = SITE
   const got = new Map([...h.names].sort((a, b) => a.at - b.at).map((n) => [n.name, n]));
   const primary = got.get(name);
   const others = sites ? [...got.values()].filter((n) => n !== primary && owns.names?.includes(n.name)).slice(0, NAMES_MAX) : [];
+  const kept = new Set([...s.work.sites].sort((a, b) => b.latest - a.latest).slice(0, sites));
   const byName = sites
     ? [...s.work.byName]
         .filter(([n]) => !owns.names || owns.names.includes(n))
@@ -96,7 +97,9 @@ export function packSnapshot(s: Snapshot, name: string, owns: Owns, sites = SITE
       .slice(0, STARTED_MAX)
       .map((g): [string, number] => [g.name, g.at]),
     ...(h.minterAdminAt ? { adminAt: h.minterAdminAt } : {}),
-    sites: s.work.sites.slice(0, sites).map((x): SavedCopy['sites'][number] => [x.kind === 'Q-App' ? 'app' : 'website', x.name, x.since]),
+    sites: s.work.sites
+      .filter((x) => kept.has(x))
+      .map((x): SavedCopy['sites'][number] => [x.kind === 'Q-App' ? 'app' : 'website', x.name, x.since, x.latest]),
     apps: s.work.apps.map((a): SavedCopy['apps'][number] => [
       a.app,
       a.count,
@@ -154,7 +157,12 @@ export function parseSnapshot(body: unknown): Snapshot | null {
   ) as Record<Side, number>;
 
   const sites = rows(s.sites, 200)
-    .map(([kind, name, since]): Site => ({ kind: kind === 'app' ? 'Q-App' : 'website', name: text(name), since: num(since) }))
+    .map(([kind, name, since, latest]): Site => ({
+      kind: kind === 'app' ? 'Q-App' : 'website',
+      name: text(name),
+      since: num(since),
+      latest: Math.max(num(since), num(latest)),
+    }))
     .filter((x) => x.name);
   const byName = new Map(
     rows(s.byName, 500).flatMap(([name, count]): [string, number][] => (text(name) && num(count) ? [[text(name), num(count)]] : [])),

@@ -164,7 +164,7 @@ it('fits a record in what a node takes, whoever it is for', () => {
       groupsStarted: many(200, (i) => ({ name: '🌱'.repeat(20), at: i + 1 })),
       minterAdminAt: null,
     },
-    work: { sites: many(300, (i) => ({ kind: 'Q-App', name: `${'ü'.repeat(35)}${i}`, since: 1_798_000_000_000 })), apps: [], byName: new Map(many(400, (i) => [`${'漢'.repeat(20)}${i}`, 400 - i])), total: 300 },
+    work: { sites: many(300, (i) => ({ kind: 'Q-App', name: `${'ü'.repeat(35)}${i}`, since: 1_798_000_000_000, latest: 1_798_000_000_000 })), apps: [], byName: new Map(many(400, (i) => [`${'漢'.repeat(20)}${i}`, 400 - i])), total: 300 },
   };
   const links = many(6, (i) => ({ title: '漢'.repeat(60), url: `https://example.org/${i}${'x'.repeat(270)}` }));
   const body = recordOf('ada', A('ten'), content('漢'.repeat(1_000), { links, saved }), { pinnedAt: 1, updatedAt: 1 }, {
