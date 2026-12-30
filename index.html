@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-ui-theme="hub30" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>QCV</title>
+    <script>
+      /* The app's files are next to index.html, but a CV's own address is a folder deeper
+         (/render/APP/QCV/cv/alice): say where the app starts, before anything loads. */
+      (function () {
+        var found = /^\/render\/(?:APP|WEBSITE)\/[^/]+/i.exec(location.pathname);
+        var root = found ? found[0] : String(window._qdnBase || '').replace(/\/+$/, '');
+        var base = document.createElement('base');
+        base.href = root + '/';
+        document.head.insertBefore(base, document.head.firstChild);
+      })();
+    </script>
+    <script>
+      /* Hub's light or dark, before the first paint. src/lib/theme.ts reads it the same way. */
+      (function () {
+        var KEY = 'qcv-hub-mode';
+        function mode(value) {
+          return value === 'light' || value === 'dark' ? value : null;
+        }
+        var fromUrl = mode((/[?&]theme=(\w+)/.exec(location.search) || [])[1]);
+        var kept = null;
+        try {
+          kept = mode(localStorage.getItem(KEY));
+          if (fromUrl) localStorage.setItem(KEY, fromUrl);
+        } catch (e) {}
+        var theme = fromUrl || kept || mode(window._qdnTheme) || 'dark';
+        var root = document.documentElement;
+        root.setAttribute('data-theme', theme);
+        root.style.colorScheme = theme;
+        root.style.backgroundColor = theme === 'light' ? '#EEE7DC' : '#0E0F14';
+      })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  </head>
+  <body>
+    <div id="root">
+      <p id="boot" style="margin: 0; padding: 32px; color: #808a99; font: 16px/1.5 system-ui, sans-serif; text-align: center">
+        Loading QCV…
+      </p>
+    </div>
+    <script>
+      /* Says so when the app's own files don't load. */
+      window.addEventListener(
+        'error',
+        function (event) {
+          var boot = document.getElementById('boot');
+          if (boot && event.target && event.target.tagName === 'SCRIPT') {
+            boot.textContent = 'QCV’s files didn’t load. Reload the page to try again.';
+          }
+        },
+        true,
+      );
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
