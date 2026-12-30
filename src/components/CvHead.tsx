@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import type { Cv, PartState } from '../lib/cv/load';
+import type { Minted } from '../lib/cv/useMinted';
 import { cx } from '../lib/cx';
 import { agoWords, formatAmount, formatCount, formatDate, formatMoment } from '../lib/format';
 import { avatarOf, plainTile } from '../lib/images';
@@ -91,24 +92,32 @@ export function CvHead({ cv, label, loading, photoRef, onPhoto, onCopyAddress, o
   );
 }
 
-/** The figures of a CV, each with its sign. */
-export function CvStats({ cv, money }: { cv: Cv; /** With its QORT. */ money: boolean }) {
-  const { parts, standing, history, work, groups, capped, holdings, minted } = cv;
+/** The figures of a CV, each with its sign. `minted`: null for a reader who doesn't see its QORT. A PDF never has that: anyone may be sent one. */
+export function CvStats({ cv, minted, onRead }: { cv: Cv; minted: Minted | null; /** Reads what a saved copy lacks; null while that is on its way. */ onRead: (() => void) | null }) {
+  const { parts, standing, history, work, groups, capped, holdings } = cv;
   const more = capped ? '+' : '';
   const least = capped ? 'At least this many: only the newest are read' : undefined;
   return (
-    <dl className={cx('cv-stats', !money && 'is-short')}>
+    <dl className={cx('cv-stats', !minted && 'is-short')}>
       <Stat icon="bolt" k="Blocks minted" state={parts.account} v={standing ? formatCount(standing.blocksMinted) : ''} />
-      {money ? (
+      {minted ? (
         <>
           <Stat
             icon="coins"
             k="QORT minted"
-            state={parts.minted}
-            v={minted === null ? '–' : formatAmount(minted)}
-            title={minted === null ? (capped ? 'It has more transactions than QCV reads' : 'Not in this saved copy') : undefined}
+            state={minted.state === 'done' || minted.state === 'failed' ? minted.state : 'reading'}
+            v={minted.qort === null ? '–' : formatAmount(minted.qort)}
+            title={capped ? 'It has more transactions than QCV reads' : undefined}
+            act={
+              minted.state === 'waiting' && onRead
+                ? ['Work it out', onRead]
+                : minted.state === 'failed'
+                  ? ['Try again', minted.retry]
+                  : null
+            }
+            screen
           />
-          <Stat icon="wallet" k="QORT held" state={parts.holdings} v={holdings ? formatAmount(holdings.qort) : ''} />
+          <Stat icon="wallet" k="QORT held" state={parts.holdings} v={holdings ? formatAmount(holdings.qort) : ''} screen />
         </>
       ) : null}
       <Stat icon="chain" k="Transactions" state={parts.history} v={history ? `${formatCount(history.made)}${more}` : ''} title={least} />
@@ -126,15 +135,31 @@ export function CvStats({ cv, money }: { cv: Cv; /** With its QORT. */ money: bo
   );
 }
 
-function Stat({ icon, k, v, state, title }: { icon: IconName; k: string; v: string; state: PartState; title?: string }) {
+type StatProps = {
+  icon: IconName;
+  k: string;
+  v: string;
+  state: PartState;
+  title?: string;
+  /** A button in place of the figure. */
+  act?: [words: string, run: () => void] | null;
+  /** Left out of the PDF. */
+  screen?: boolean;
+};
+
+function Stat({ icon, k, v, state, title, act, screen }: StatProps) {
   return (
-    <div className="cv-stat">
+    <div className={cx('cv-stat', screen && 'cv-screen')}>
       <span className="cv-stat-icon">
         <Icon name={icon} />
       </span>
       <dt>{k}</dt>
       <dd title={title}>
-        {state === 'done' ? v : state === 'failed' ? <span className="cv-muted">Not read</span> : <span className="skeleton cv-stat-wait" />}
+        {act ? (
+          <button type="button" className="cv-stat-act" onClick={act[1]} aria-label={`${act[0]}: ${k}`}>
+            {act[0]}
+          </button>
+        ) : state === 'done' ? v : state === 'failed' ? <span className="cv-muted">Not read</span> : <span className="skeleton cv-stat-wait" />}
       </dd>
     </div>
   );

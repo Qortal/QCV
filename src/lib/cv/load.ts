@@ -5,7 +5,6 @@ import { MINTER_GROUP, minters } from '../minters';
 import { namesOwnedBy, primaryName } from '../names';
 import { firstOf, HistoryCounter, nameEventOf, type History, type RawTx } from './history';
 import { readHoldings, type Holdings } from './holdings';
-import { readMinted } from './minted';
 import { itemsOf, kindNamed, workOf, type Item, type Resource } from './work';
 import type { CvFacts, Group } from './profile';
 import type { Snapshot } from './snapshot';
@@ -20,9 +19,9 @@ export type Cv = CvFacts & {
   owned: string[] | null;
   /** What it holds now. */
   holdings: Holdings | null;
-  /** QORT it minted; null when that can't be told, or when a saved copy doesn't say. */
-  minted: number | null;
-  parts: Record<'account' | 'history' | 'groups' | 'work' | 'holdings' | 'names' | 'minted', PartState>;
+  /** Every transaction counted, for its QORT minted; null until they are read. */
+  counter: HistoryCounter | null;
+  parts: Record<'account' | 'history' | 'groups' | 'work' | 'holdings' | 'names', PartState>;
   /** Counted so far, for the progress line. */
   readTx: number;
   readQdn: number;
@@ -54,10 +53,9 @@ function start(address: string): Cv {
       work: 'reading',
       holdings: 'reading',
       names: 'reading',
-      minted: 'reading',
     },
     holdings: null,
-    minted: null,
+    counter: null,
     owned: null,
     standing: null,
     firstSeen: null,
@@ -241,17 +239,16 @@ async function readAccount(address: string, signal: AbortSignal, set: Change): P
 /** The long part: every transaction and everything published. Never rejects either. */
 async function readRecord(address: string, signal: AbortSignal, set: Change): Promise<void> {
   const reading = readHistory(address, signal, (readTx) => set({ readTx }));
-  const historied = reading.then(({ read }) => set(read, { history: 'done' })).catch(() => set({}, { history: 'failed' }));
-  const counted = reading
-    .then(async ({ counter, read }) => set({ minted: read.capped ? null : await readMinted(address, counter, signal) }, { minted: 'done' }))
-    .catch(() => set({}, { minted: 'failed' }));
+  const historied = reading
+    .then(({ counter, read }) => set({ ...read, counter }, { history: 'done' }))
+    .catch(() => set({}, { history: 'failed' }));
   const worked = Promise.all([readResources(address, signal, (readQdn) => set({ readQdn })), reading])
     .then(([resources, { read }]) => set({ work: workOf(ownResources(resources, read.history)) }, { work: 'done' }))
     .catch(() => set({}, { work: 'failed' }));
-  await Promise.all([historied, worked, counted]);
+  await Promise.all([historied, worked]);
 }
 
-const settled = (cv: Cv) => cv.parts.history !== 'reading' && cv.parts.work !== 'reading' && cv.parts.minted !== 'reading';
+const settled = (cv: Cv) => cv.parts.history !== 'reading' && cv.parts.work !== 'reading';
 const complete = (cv: Cv) => settled(cv) && cv.parts.history === 'done' && cv.parts.work === 'done';
 
 /** What to save of a CV read from the node, or null when it isn't all there. */
@@ -261,7 +258,6 @@ export function snapshotOf(cv: Cv): Snapshot | null {
     at: cv.readAt || Date.now(),
     firstSeen: cv.firstSeen,
     capped: cv.capped,
-    minted: cv.minted,
     history: cv.history,
     work: cv.work,
   };
@@ -334,11 +330,11 @@ export function useCv(address: string, saved: Snapshot | null | 'reading'): CvRe
       ...now,
       history: null,
       work: null,
-      minted: null,
+      counter: null,
       readTx: 0,
       readQdn: 0,
       readAt: 0,
-      parts: { ...now.parts, history: 'reading', work: 'reading', minted: 'reading' },
+      parts: { ...now.parts, history: 'reading', work: 'reading' },
     }));
     setLive(true);
     setAttempt((n) => n + 1);
@@ -354,8 +350,7 @@ export function useCv(address: string, saved: Snapshot | null | 'reading'): CvRe
             work: stand.work,
             capped: stand.capped,
             firstSeen: stand.firstSeen,
-            minted: stand.minted,
-            parts: { ...cv.parts, history: 'done', work: 'done', minted: 'done' },
+            parts: { ...cv.parts, history: 'done', work: 'done' },
           }
         : cv,
     [cv, stand],

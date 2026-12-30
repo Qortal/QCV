@@ -6,6 +6,9 @@ export const MINTER_GROUP = 694;
 /** Q-Mintership's rule: a minter can nominate from this level, a Minter Admin at any. */
 export const NOMINATE_FROM_LEVEL = 5;
 
+/** A CV's QORT, held and minted, is for MINTER members from this level. */
+export const QORT_FROM_LEVEL = 5;
+
 const KEEP_MS = 5 * 60_000;
 let roster: { read: Promise<Map<string, number>>; at: number } | null = null;
 
@@ -40,6 +43,10 @@ export type Viewer = { address: string; level: number; minter: boolean; minterAd
 
 export function canNominate(viewer: Viewer | null): boolean {
   return Boolean(viewer && (viewer.minterAdmin || (viewer.minter && viewer.level >= NOMINATE_FROM_LEVEL)));
+}
+
+export function seesQort(viewer: Viewer | null): boolean {
+  return Boolean(viewer?.minter && viewer.level >= QORT_FROM_LEVEL);
 }
 
 export async function readViewer(address: string): Promise<Viewer> {

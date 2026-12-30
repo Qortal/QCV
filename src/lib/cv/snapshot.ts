@@ -2,7 +2,8 @@
  * A CV's saved copy: what takes a long read (its transactions and its work on
  * QDN), kept in the account's own pin so its CV opens at once. Its level,
  * blocks minted, minting, groups, names and holdings are never in it: they are
- * quick to read, and its owner writes this copy.
+ * quick to read, and its owner writes this copy. Nor is its QORT minted: not
+ * everyone sees that on a CV, and anyone can read this.
  */
 import { isAddress } from '../node';
 import { FAMILY_LABEL, type Family } from './families';
@@ -14,8 +15,6 @@ export type Snapshot = {
   at: number;
   firstSeen: number | null;
   capped: boolean;
-  /** QORT minted; null when it couldn't be told, or in a copy from before QCV worked it out. */
-  minted: number | null;
   history: History;
   work: Work;
 };
@@ -29,8 +28,6 @@ export type SavedCopy = {
   last: number | null;
   /** Only the newest transactions were read. */
   capped?: true;
-  /** QORT minted, worked out from all of them. */
-  minted?: number;
   families: Record<string, number>;
   /** [month since year 0, transactions]. */
   months: [number, number][];
@@ -58,9 +55,6 @@ const STARTED_MAX = 20;
 export const SITES_MAX = 60;
 const NAMES_MAX = 150;
 
-/** More QORT than there will be for decades: a copy that says more says nothing. */
-const QORT_MAX = 100_000_000;
-
 const SIDES: readonly Side[] = ['in', 'out', 'both'];
 
 /** The groups and names an account owns now: only those are dated on a CV. Null for what wasn't read. */
@@ -79,7 +73,6 @@ export function packSnapshot(s: Snapshot, name: string, owns: Owns, sites = SITE
     first: s.firstSeen,
     last: h.lastActive,
     ...(s.capped ? { capped: true as const } : {}),
-    ...(s.minted === null ? {} : { minted: s.minted }),
     families: h.families,
     months: [...h.months].sort((a, b) => a[0] - b[0]),
     peers: SIDES.flatMap((side) => h.peers.filter((p) => sideOf(p) === side).slice(0, PEERS_A_SIDE)).map(
@@ -164,7 +157,6 @@ export function parseSnapshot(body: unknown): Snapshot | null {
     at: num(s.at),
     firstSeen: num(s.first) || null,
     capped: s.capped === true,
-    minted: typeof s.minted === 'number' && s.minted >= 0 && s.minted <= QORT_MAX ? s.minted : null,
     history: {
       made: num(s.made),
       families,

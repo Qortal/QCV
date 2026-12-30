@@ -10,7 +10,6 @@ const snapshot: Snapshot = {
   at: NOW,
   firstSeen: NOW - 900 * DAY,
   capped: false,
-  minted: 1_234.5678,
   history: {
     made: 1_200,
     families: { publishing: 900, payments: 300 },
@@ -52,17 +51,13 @@ it('leaves out what a CV doesn’t show: names and groups it no longer owns', ()
   expect(packSnapshot(more, 'ada', { groups: [], names: ['ada'] }).name?.name).toBe('ada');
 });
 
-it('opens a copy from before QORT minted and all the names were in it', () => {
+it('opens a copy from before all the names were in it', () => {
   const old = published();
-  for (const key of ['minted', 'names', 'firstName']) delete old[key];
+  for (const key of ['names', 'firstName']) delete old[key];
   expect(parseSnapshot(old)).toEqual({
     ...snapshot,
-    minted: null,
     history: { ...snapshot.history, names: snapshot.history.names.slice(0, 1), firstName: null },
   });
-  expect(published({ ...snapshot, minted: null })).not.toHaveProperty('minted');
-  expect(['5', -1, 1e12, null].map((minted) => parseSnapshot({ ...old, minted })!.minted)).toEqual([null, null, null, null]);
-  expect(parseSnapshot({ ...old, minted: 0 })!.minted).toBe(0);
 });
 
 it('is nothing without a copy, or with something else in its place', () => {

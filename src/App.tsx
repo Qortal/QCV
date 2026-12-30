@@ -17,7 +17,7 @@ const NONE: ReadonlySet<SectionId> = new Set();
 export function App() {
   const route = useRoute();
   const toast = useToast();
-  // Who is using QCV: asked for only when they want their own CV or to nominate, and kept for this visit only.
+  // Who is using QCV: asked for only when they want their own CV, to nominate or to see QORT, and kept for this visit only.
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [asking, setAsking] = useState(false);
   const [hidden, setHidden] = useState(NONE);
@@ -105,7 +105,15 @@ export function App() {
       </header>
       <main className="page" ref={mainRef} tabIndex={-1}>
         {route.page === 'cv' ? (
-          <CvPage key={where} who={where} viewer={viewer} hidden={hidden} onHide={setHidden} />
+          <CvPage
+            key={where}
+            who={where}
+            viewer={viewer}
+            asking={asking}
+            onSignIn={() => void signIn()}
+            hidden={hidden}
+            onHide={setHidden}
+          />
         ) : route.page === 'pinned' ? (
           <PinnedPage
             viewer={viewer}
