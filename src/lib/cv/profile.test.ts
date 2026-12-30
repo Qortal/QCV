@@ -15,6 +15,7 @@ const history = (over: Partial<History> = {}): History => ({
   peers: [],
   peerTotals: { in: 0, out: 0, both: 0 },
   names: [{ name: 'ada', at: at(2024, 3, 2), how: 'registered' }],
+  firstName: null,
   groupsStarted: [{ name: 'Readers', at: at(2025, 1) }],
   minterAdminAt: null,
   ...over,
@@ -81,6 +82,21 @@ describe('experienceOf', () => {
       'First video published',
       'Registered the name ada',
       'First seen on Qortal',
+    ]);
+  });
+
+  it('gives the first name with its exact time, and the primary one too when it is another', () => {
+    const first = { name: 'ada', at: at(2024, 3, 2), how: 'registered' as const };
+    const later = { name: 'lane', at: at(2025, 3), how: 'bought' as const };
+    const titles = (name: string) =>
+      experienceOf(facts({ name, history: history({ names: [first, later], firstName: first }) }))
+        .filter((s) => s.mark && 'icon' in s.mark && ['badge', 'flag'].includes(s.mark.icon))
+        .map((s) => [s.title, Boolean(s.exact)]);
+    expect(titles('ada')).toEqual([['First name registered: ada', true], ['First seen on Qortal', true]]);
+    expect(titles('lane')).toEqual([
+      ['Bought the name lane', true],
+      ['First name registered: ada', true],
+      ['First seen on Qortal', true],
     ]);
   });
 

@@ -44,6 +44,13 @@ export function usePrimaryName(address: string): string | undefined {
   return useSyncExternalStore(subscribe, () => known.get(address));
 }
 
+/** Every name the account owns now. */
+export async function namesOwnedBy(address: string, signal?: AbortSignal): Promise<string[]> {
+  return (await getList<{ name?: string }>(`/names/address/${address}?limit=0`, signal))
+    .map((n) => n.name?.trim() ?? '')
+    .filter(Boolean);
+}
+
 /** The account behind a name or address, or null when there is none. */
 export async function findAccount(text: string, signal?: AbortSignal): Promise<string | null> {
   const query = text.trim();

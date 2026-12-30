@@ -1,12 +1,16 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Family } from '../lib/cv/families';
+import type { Asset } from '../lib/cv/holdings';
 import type { Cv } from '../lib/cv/load';
+import type { OwnedName } from '../lib/cv/owned';
 import type { Group, Skill, Step, StepMark } from '../lib/cv/profile';
 import type { AppWork, Site } from '../lib/cv/work';
 import { cx } from '../lib/cx';
-import { formatCount, formatDate, formatMonth, plural } from '../lib/format';
-import { Avatar, GroupAvatar } from './Avatar';
+import { formatAmount, formatCount, formatDate, formatMoment, formatMonth, plural } from '../lib/format';
+import { letterTile } from '../lib/images';
+import { Avatar, GroupAvatar, QdnImage } from './Avatar';
 import { Icon, type IconName } from './Icon';
+import { Name } from './Name';
 
 /** Each line its own paragraph (the PDF keeps a paragraph's line breaks as they are here). */
 export function AboutText({ text }: { text: string }) {
@@ -75,7 +79,7 @@ export function Timeline({ steps }: { steps: readonly Step[] }) {
             <strong>{s.title}</strong>
             <span>
               <time dateTime={new Date(s.at).toISOString()} title={formatDate(s.at)}>
-                {formatMonth(s.at)}
+                {s.exact ? formatMoment(s.at, true) : formatMonth(s.at)}
               </time>
               {s.detail ? ` · ${s.detail}` : ''}
             </span>
@@ -119,6 +123,68 @@ export function WorkTile({ work, onOpen }: { work: Site | AppWork; onOpen: (() =
       ) : (
         <div className="cv-work-item">{body}</div>
       )}
+    </li>
+  );
+}
+
+/** "71.4% of all"; '' when the chain doesn't say how many there are. */
+function shareWords(share: number | null): string {
+  if (share === null) return '';
+  return `${share < 0.1 ? 'Under 0.1' : share.toLocaleString('en-GB', { maximumFractionDigits: 1 })}% of all`;
+}
+
+/** A Q-Asset the account holds: its picture in a ring that shows how much of it this is. */
+export function AssetTile({ asset, onOpen }: { asset: Asset; onOpen: (() => void) | null }) {
+  const body = (
+    <>
+      <span className="cv-coin" style={{ '--cv-share': `${asset.share ?? 0}%` } as CSSProperties}>
+        <QdnImage image={asset.image} stand={letterTile(asset.name)} size={44} />
+      </span>
+      <span className="cv-work-text">
+        <strong className="cv-amount">
+          {formatAmount(asset.amount)} <bdi>{asset.name}</bdi>
+        </strong>
+        <span>
+          {asset.owner ? <em>Owner</em> : null}
+          {asset.owner && asset.share !== null ? ' · ' : ''}
+          {shareWords(asset.share)}
+        </span>
+      </span>
+    </>
+  );
+  return (
+    <li>
+      {onOpen ? (
+        <button type="button" className="cv-work-item" onClick={onOpen} title={`See ${asset.name} in Q-Mintership’s Explorer`}>
+          {body}
+          <Icon name="open" size={16} />
+        </button>
+      ) : (
+        <div className="cv-work-item">{body}</div>
+      )}
+    </li>
+  );
+}
+
+const GOT_WORDS = { registered: 'Registered', renamed: 'Renamed', bought: 'Bought' } as const;
+
+export function NameRow({ owned, primary }: { owned: OwnedName; primary: boolean }) {
+  return (
+    <li className="cv-group">
+      <Avatar name={owned.name} size={36} className="cv-group-logo is-round" />
+      <span className="cv-group-text">
+        <span className="cv-group-top">
+          <strong>
+            <Name>{owned.name}</Name>
+          </strong>
+          {primary ? <span className="cv-tag">Primary</span> : null}
+        </span>
+        {owned.at && owned.how ? (
+          <span title={formatMoment(owned.at, true)}>
+            {GOT_WORDS[owned.how]} {formatDate(owned.at)}
+          </span>
+        ) : null}
+      </span>
     </li>
   );
 }
@@ -205,7 +271,9 @@ export function InkLine({ cv, busy }: { cv: Pick<Cv, 'parts' | 'readTx' | 'readQ
         ? readQdn
           ? `Reading what they publish on QDN… ${formatCount(readQdn)} found`
           : 'Reading what they publish on QDN…'
-        : 'Reading this account…';
+        : parts.minted === 'reading'
+          ? 'Working out the QORT they minted…'
+          : 'Reading this account…';
   return (
     <div className={cx('cv-ink', !busy && 'is-done')} aria-hidden>
       <div className="cv-ink-track">

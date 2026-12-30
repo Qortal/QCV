@@ -60,3 +60,8 @@ export function nominateLink(address: string): string {
 export function explorerLink(address: string): string {
   return `qortal://APP/Q-Mintership/explorer/account/${encodeURIComponent(address)}`;
 }
+
+/** One asset it holds, in the Explorer. */
+export function assetLink(address: string, asset: number): string {
+  return `${explorerLink(address)}/assets?asset=${asset}`;
+}

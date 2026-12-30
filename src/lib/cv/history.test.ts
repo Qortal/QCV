@@ -77,6 +77,15 @@ describe('HistoryCounter', () => {
     ]);
     expect(h.names.map((x) => `${x.how} ${x.name}`)).toEqual(['registered ada', 'renamed ada2', 'bought shop']);
     expect(h.groupsStarted).toEqual([{ name: 'Readers', at: day(4) }]);
+    expect(h.firstName).toEqual({ name: 'ada', at: day(1), how: 'registered' });
+  });
+
+  it('gives no name for one a group refused, or one someone else got', () => {
+    const h = read([
+      tx('REGISTER_NAME', day(1), { name: 'refused', approvalStatus: 'REJECTED' }),
+      tx('BUY_NAME', day(2), { name: 'sold', creatorAddress: ADA, seller: ME }),
+    ]);
+    expect([h.names, h.firstName]).toEqual([[], null]);
   });
 });
 

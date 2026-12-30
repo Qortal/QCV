@@ -1,8 +1,8 @@
 /**
  * A CV's saved copy: what takes a long read (its transactions and its work on
  * QDN), kept in the account's own pin so its CV opens at once. Its level,
- * blocks minted, minting and groups are never in it: they are quick to read,
- * and its owner writes this copy.
+ * blocks minted, minting, groups, names and holdings are never in it: they are
+ * quick to read, and its owner writes this copy.
  */
 import { isAddress } from '../node';
 import { FAMILY_LABEL, type Family } from './families';
@@ -14,6 +14,8 @@ export type Snapshot = {
   at: number;
   firstSeen: number | null;
   capped: boolean;
+  /** QORT minted; null when it couldn't be told, or in a copy from before QCV worked it out. */
+  minted: number | null;
   history: History;
   work: Work;
 };
@@ -27,6 +29,8 @@ export type SavedCopy = {
   last: number | null;
   /** Only the newest transactions were read. */
   capped?: true;
+  /** QORT minted, worked out from all of them. */
+  minted?: number;
   families: Record<string, number>;
   /** [month since year 0, transactions]. */
   months: [number, number][];
@@ -34,7 +38,11 @@ export type SavedCopy = {
   peers: [string, number, number, number][];
   /** Accounts on each side: [received only, sent only, both]. */
   peerTotals: [number, number, number];
-  name?: { name: string; at: number; how: NameEvent['how'] };
+  /** The primary name, and the first it ever got. */
+  name?: NameEvent;
+  firstName?: NameEvent;
+  /** The other names it owns: [name, when it got it, how]. */
+  names?: [string, number, NameEvent['how']][];
   /** [group, when it was started]. */
   started: [string, number][];
   adminAt?: number;
@@ -48,13 +56,22 @@ export type SavedCopy = {
 const PEERS_A_SIDE = 12;
 const STARTED_MAX = 20;
 export const SITES_MAX = 60;
+const NAMES_MAX = 150;
+
+/** More QORT than there will be for decades: a copy that says more says nothing. */
+const QORT_MAX = 100_000_000;
 
 const SIDES: readonly Side[] = ['in', 'out', 'both'];
 
-/** What is published. `groups`: the groups it owns now (only those are dated on a CV); null to keep them all. */
-export function packSnapshot(s: Snapshot, name: string, groups: readonly string[] | null, sites = SITES_MAX): SavedCopy {
+/** The groups and names an account owns now: only those are dated on a CV. Null for what wasn't read. */
+export type Owns = { groups: readonly string[] | null; names: readonly string[] | null };
+
+/** What is published. `sites` is the most Q-Apps and websites in it; with none, only the names a CV starts with. */
+export function packSnapshot(s: Snapshot, name: string, owns: Owns, sites = SITES_MAX): SavedCopy {
   const h = s.history;
-  const got = h.names.filter((n) => n.name === name).sort((a, b) => b.at - a.at)[0];
+  const got = new Map([...h.names].sort((a, b) => a.at - b.at).map((n) => [n.name, n]));
+  const primary = got.get(name);
+  const others = sites ? [...got.values()].filter((n) => n !== primary && owns.names?.includes(n.name)).slice(0, NAMES_MAX) : [];
   return {
     at: s.at,
     made: h.made,
@@ -62,15 +79,18 @@ export function packSnapshot(s: Snapshot, name: string, groups: readonly string[
     first: s.firstSeen,
     last: h.lastActive,
     ...(s.capped ? { capped: true as const } : {}),
+    ...(s.minted === null ? {} : { minted: s.minted }),
     families: h.families,
     months: [...h.months].sort((a, b) => a[0] - b[0]),
     peers: SIDES.flatMap((side) => h.peers.filter((p) => sideOf(p) === side).slice(0, PEERS_A_SIDE)).map(
       (p): SavedCopy['peers'][number] => [p.address, p.received, p.sent, p.count],
     ),
     peerTotals: [h.peerTotals.in, h.peerTotals.out, h.peerTotals.both],
-    ...(got ? { name: got } : {}),
+    ...(primary ? { name: primary } : {}),
+    ...(h.firstName ? { firstName: h.firstName } : {}),
+    ...(others.length ? { names: others.map((n): [string, number, NameEvent['how']] => [n.name, n.at, n.how]) } : {}),
     started: h.groupsStarted
-      .filter((g) => !groups || groups.includes(g.name))
+      .filter((g) => !owns.groups || owns.groups.includes(g.name))
       .slice(0, STARTED_MAX)
       .map((g): [string, number] => [g.name, g.at]),
     ...(h.minterAdminAt ? { adminAt: h.minterAdminAt } : {}),
@@ -98,6 +118,13 @@ const text = (v: unknown, max = 80): string =>
 const rows = (v: unknown, max: number): unknown[][] =>
   Array.isArray(v) ? v.slice(0, max).filter((r): r is unknown[] => Array.isArray(r)) : [];
 
+function readName(body: unknown): NameEvent[] {
+  const n = body as Partial<Record<keyof NameEvent, unknown>> | null | undefined;
+  const name = text(n?.name);
+  if (!name || !num(n?.at)) return [];
+  return [{ name, at: num(n?.at), how: n?.how === 'bought' || n?.how === 'renamed' ? n.how : 'registered' }];
+}
+
 /** Reads a saved copy; null when there is none or it isn't one. Anyone can publish anything: nothing in it is taken as it is. */
 export function parseSnapshot(body: unknown): Snapshot | null {
   const s = body as Partial<Record<keyof SavedCopy, unknown>> | null;
@@ -124,8 +151,6 @@ export function parseSnapshot(body: unknown): Snapshot | null {
     SIDES.map((side, i) => [side, Math.max(num(totals[i]), peers.filter((p) => sideOf(p) === side).length)]),
   ) as Record<Side, number>;
 
-  const named = s.name as Partial<NameEvent> | undefined;
-  const how = named?.how === 'bought' || named?.how === 'renamed' ? named.how : 'registered';
   const sites = rows(s.sites, 200)
     .map(([kind, name, since]): Site => ({ kind: kind === 'app' ? 'Q-App' : 'website', name: text(name), since: num(since) }))
     .filter((x) => x.name);
@@ -139,6 +164,7 @@ export function parseSnapshot(body: unknown): Snapshot | null {
     at: num(s.at),
     firstSeen: num(s.first) || null,
     capped: s.capped === true,
+    minted: typeof s.minted === 'number' && s.minted >= 0 && s.minted <= QORT_MAX ? s.minted : null,
     history: {
       made: num(s.made),
       families,
@@ -148,7 +174,8 @@ export function parseSnapshot(body: unknown): Snapshot | null {
       oldest: num(s.first) || null,
       peers,
       peerTotals,
-      names: named && text(named.name) && num(named.at) ? [{ name: text(named.name), at: num(named.at), how }] : [],
+      names: [...readName(s.name), ...rows(s.names, 500).flatMap(([name, at, how]) => readName({ name, at, how }))],
+      firstName: readName(s.firstName)[0] ?? null,
       groupsStarted: rows(s.started, 50)
         .map(([name, at]) => ({ name: text(name), at: num(at) }))
         .filter((g) => g.name && g.at),
