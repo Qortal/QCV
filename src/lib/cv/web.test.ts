@@ -9,7 +9,7 @@ const peers = (n: number, received: number, sent: number, tag: string): Peer[] =
     received: received * (n - i),
     sent: sent * (n - i),
   }));
-const web = (list: Peer[], more = false) => webOf({ peers: list, peerTotals: { in: 0, out: 0, both: 0 } }, more);
+const web = (list: Peer[], more = false) => webOf({ peers: list, peerTotals: { in: 0, out: 0, both: 0 } }, 'payments', more);
 
 describe('webOf', () => {
   it('puts who paid it on the left, who it paid on the right, and both ways below', () => {
@@ -49,5 +49,18 @@ describe('webOf', () => {
     const places = (n: number) => web(peers(n, 2, 1, 'both')).nodes.map((x) => x.place);
     expect(places(4)).toEqual(['below', 'below', 'below', 'below']);
     expect(places(5)).toEqual(['left', 'right', 'left', 'right', 'left']);
+  });
+
+  it('puts the most QORT or the most payments first, and biggest', () => {
+    const [often, much, asset] = [
+      { address: 'often', count: 30, received: 0, sent: 30, qort: { in: 0, out: 7.5 } },
+      { address: 'much', count: 2, received: 0, sent: 2, qort: { in: 0, out: 900 } },
+      { address: 'asset', count: 5, received: 0, sent: 5, qort: { in: 0, out: 0 } },
+    ];
+    const by = (order: 'qort' | 'payments') => webOf({ peers: [often, asset, much], peerTotals: { in: 0, out: 3, both: 0 } }, order).nodes;
+    expect(by('qort').map((n) => n.address)).toEqual(['much', 'often', 'asset']);
+    expect(by('qort').map((n) => n.size)).toEqual([56, 34, 32]);
+    expect(by('payments').map((n) => n.address)).toEqual(['often', 'asset', 'much']);
+    expect(by('payments')[0]!.size).toBe(56);
   });
 });

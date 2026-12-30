@@ -915,10 +915,6 @@ main:focus {
 .is-people .pick-bar {
   margin-top: 10px;
 }
-.is-people .segmented button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
 .is-people .pick-state:empty {
   margin: 6px 0;
 }

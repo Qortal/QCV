@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { peerCount, type Peer, type Peers } from '../lib/cv/history';
-import { peerQort, peerWords, usePerson } from '../lib/cv/person';
+import { inOrder, peerCount, weightOf, type Order, type Peers } from '../lib/cv/history';
+import { peerQort, peerTotal, peerWords, usePerson } from '../lib/cv/person';
 import { useEveryone } from '../lib/cv/useEveryone';
 import { webOf, type WebNode } from '../lib/cv/web';
 import { cx } from '../lib/cx';
@@ -9,6 +9,7 @@ import { Avatar } from './Avatar';
 import { ConnectionsDialog } from './ConnectionsDialog';
 import { Icon, type IconName } from './Icon';
 import { Name } from './Name';
+import { OrderToggle } from './OrderToggle';
 import { PeerQort, PeerRow } from './PeerRow';
 
 const SIDES = [
@@ -19,21 +20,22 @@ const SIDES = [
 
 /**
  * Who the account trades payments with: it in the middle, who paid it on the
- * left, who it paid on the right, and those paid both ways below. It goes by
- * how many payments; pointing at someone shows how much QORT. It shows the most
- * frequent, more on request, and everyone in a list.
+ * left, who it paid on the right, and those paid both ways below. The most QORT
+ * first, or the most payments; pointing at someone shows how much went each way.
+ * It shows a few of each, more on request, and everyone in a list.
  */
 export function ConnectionsWeb({ history, address, name, label }: { history: Peers; address: string; name: string; label: string }) {
   const [more, setMore] = useState(false);
   const [listed, setListed] = useState(false);
+  const [wanted, setOrder] = useState<Order>('qort');
   const everyone = useEveryone(address, history);
-  const total = peerCount(history);
-  // Not from `everyone`: a payment since the saved copy would move people about under the pointer.
-  const web = useMemo(() => webOf(history, more), [history, more]);
-  const grows = useMemo(() => webOf(history, true).nodes.length > webOf(history).nodes.length, [history]);
+  // A saved copy has no QORT to go by: by payments until everyone is read.
+  const order = everyone.all ? wanted : 'payments';
+  const peers = everyone.all ?? history;
+  const total = peerCount(peers);
+  const web = useMemo(() => webOf(peers, order, more), [peers, order, more]);
+  const grows = useMemo(() => webOf(peers, order, true).nodes.length > webOf(peers, order).nodes.length, [peers, order]);
   const [at, setAt] = useState<string | null>(null);
-  const most = Math.max(...web.nodes.map((n) => n.count));
-  const thick = (n: WebNode) => 1.5 + 3 * Math.sqrt(n.count / most);
   const line = (n: WebNode, x1: number) => (
     <line
       key={n.address}
@@ -42,18 +44,17 @@ export function ConnectionsWeb({ history, address, name, label }: { history: Pee
       y1={web.middle}
       x2={n.x}
       y2={n.y}
-      strokeWidth={thick(n)}
+      strokeWidth={1.5 + 3 * Math.sqrt(n.share)}
       vectorEffect="non-scaling-stroke"
     />
   );
   const sides = web.nodes.filter((n) => n.place !== 'below');
   const below = web.nodes.filter((n) => n.place === 'below');
-  const amounts = useMemo(() => new Map(everyone.all?.peers.map((p) => [p.address, p])), [everyone.all]);
   const pointed = web.nodes.find((n) => n.address === at);
 
   return (
     <>
-      <div className="web" style={{ height: web.height }} onPointerEnter={everyone.want} onFocus={everyone.want} onPointerLeave={() => setAt(null)}>
+      <div className="web" style={{ height: web.height }} onPointerLeave={() => setAt(null)}>
         {/* Each as wide as the places its lines go to, so they meet at any width. */}
         <svg className="web-lines is-sides" viewBox={`-1 0 2 ${web.height}`} preserveAspectRatio="none" aria-hidden>
           {sides.map((n) => line(n, 0))}
@@ -74,19 +75,17 @@ export function ConnectionsWeb({ history, address, name, label }: { history: Pee
           <span className="visually-hidden">{label}</span>
         </span>
         {web.nodes.map((n, i) => (
-          <WebPerson key={n.address} node={n} known={amounts.get(n.address)} index={i} dim={at !== null && at !== n.address} onAt={setAt} />
+          <WebPerson key={n.address} node={n} order={order} index={i} dim={at !== null && at !== n.address} onAt={setAt} />
         ))}
-        {pointed ? <WebTip node={pointed} known={amounts.get(pointed.address)} failed={everyone.failed} /> : null}
+        {pointed ? <WebTip node={pointed} failed={everyone.failed} /> : null}
       </div>
       {/* Narrow screens have no room for names in the web. */}
       <ul className="web-list cv-screen">
-        {web.nodes
-          .slice()
-          .sort((a, b) => b.count - a.count)
+        {inOrder(web.nodes, order)
           .slice(0, more ? undefined : 8)
           .map((n) => (
             <li key={n.address}>
-              <PeerRow peer={n} />
+              <PeerRow peer={n} amounts={order === 'qort'} />
             </li>
           ))}
       </ul>
@@ -97,35 +96,43 @@ export function ConnectionsWeb({ history, address, name, label }: { history: Pee
           </button>
         ) : null}
         {total > 1 ? (
-          <button type="button" className="btn btn-text cv-show" 
-            onClick={() => {
-              everyone.want();
-              setListed(true);
-            }}
-          >
+          <button type="button" className="btn btn-text cv-show" onClick={() => setListed(true)}>
             See all {formatCount(total)}
           </button>
         ) : null}
-        <span className="cv-muted">The most payments first, whatever the amount.</span>
+        <div className="web-order">
+          {everyone.all ? null : (
+            <span className="cv-muted" role="status">
+              {everyone.failed ? 'Couldn’t read the QORT.' : 'Adding up the QORT…'}
+            </span>
+          )}
+          {everyone.failed ? (
+            <button type="button" className="btn btn-text" onClick={everyone.retry}>
+              Try again
+            </button>
+          ) : (
+            <OrderToggle order={wanted} onOrder={setOrder} />
+          )}
+        </div>
       </div>
-      {listed ? <ConnectionsDialog label={label} saved={history} everyone={everyone} onClose={() => setListed(false)} /> : null}
+      {listed ? <ConnectionsDialog label={label} peers={peers} order={wanted} onOrder={setOrder} everyone={everyone} onClose={() => setListed(false)} /> : null}
     </>
   );
 }
 
 type PersonProps = {
   node: WebNode;
-  /** With the QORT, once read. */
-  known: Peer | undefined;
+  order: Order;
   index: number;
   dim: boolean;
   onAt: (at: string | null) => void;
 };
 
-function WebPerson({ node, known, index, dim, onAt }: PersonProps) {
+function WebPerson({ node, order, index, dim, onAt }: PersonProps) {
   const { name, shown, link } = usePerson(node.address);
-  const both = node.received + node.sent;
-  const qort = known ? peerQort(known)?.map((q) => `${q.way === 'received' ? 'Received' : 'Sent'} ${q.amount}.`).join(' ') : '';
+  // How much of it came in: of the QORT or the payments, as the rest goes.
+  const [came, both] = order === 'qort' && weightOf(node, order) ? [node.qort?.in ?? 0, weightOf(node, order)] : [node.received, node.received + node.sent];
+  const qort = peerQort(node)?.map((q) => `${q.way === 'received' ? 'Received' : 'Sent'} ${q.amount}.`).join(' ');
   return (
     <a
       {...link}
@@ -135,7 +142,7 @@ function WebPerson({ node, known, index, dim, onAt }: PersonProps) {
           top: node.y,
           '--x': node.x,
           '--size': `${node.size}px`,
-          '--in': `${both ? (node.received / both) * 100 : 0}%`,
+          '--in': `${both ? (came / both) * 100 : 0}%`,
           '--cv-j': index,
         } as CSSProperties
       }
@@ -151,14 +158,14 @@ function WebPerson({ node, known, index, dim, onAt }: PersonProps) {
         <span className="web-name">
           <Name>{shown}</Name>
         </span>
-        <span className="web-count">{peerWords(node)}</span>
+        <span className="web-count">{order === 'qort' ? peerTotal(node) : peerWords(node)}</span>
       </span>
     </a>
   );
 }
 
 /** The QORT that went between them, under the one pointed at. */
-function WebTip({ node, known, failed }: { node: WebNode; known: Peer | undefined; failed: boolean }) {
+function WebTip({ node, failed }: { node: WebNode; failed: boolean }) {
   const { shown } = usePerson(node.address);
   return (
     <div
@@ -169,7 +176,8 @@ function WebTip({ node, known, failed }: { node: WebNode; known: Peer | undefine
       <strong>
         <Name>{shown}</Name>
       </strong>
-      {known ? <PeerQort peer={known} words /> : <span className="cv-muted">{failed ? 'Couldn’t read the amounts' : 'Adding up the QORT…'}</span>}
+      <span className="web-count">{peerWords(node)}</span>
+      {node.qort ? <PeerQort peer={node} words /> : <span className="cv-muted">{failed ? 'Couldn’t read the amounts' : 'Adding up the QORT…'}</span>}
     </div>
   );
 }

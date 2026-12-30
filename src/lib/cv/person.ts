@@ -3,7 +3,7 @@ import type { MouseEvent } from 'react';
 import { formatAmount, formatCount, plural, shortAddress } from '../format';
 import { usePrimaryName } from '../names';
 import { hrefOf, navigate, whoFor } from '../router';
-import { sideOf, type Peer } from './history';
+import { sideOf, weightOf, type Peer } from './history';
 
 export function usePerson(address: string) {
   const name = usePrimaryName(address) ?? '';
@@ -25,6 +25,12 @@ export function usePerson(address: string) {
 /** "12 payments", or both ways: "8 in, 4 out". */
 export function peerWords(p: Peer): string {
   return sideOf(p) === 'both' ? `${formatCount(p.received)} in, ${formatCount(p.sent)} out` : plural(p.count, 'payment');
+}
+
+/** The QORT that went either way, short enough for the chart: "3,692 QORT". */
+export function peerTotal(p: Peer): string {
+  const total = weightOf(p, 'qort');
+  return total ? `${total < 100 ? formatAmount(total) : formatCount(Math.round(total))} QORT` : 'no QORT';
 }
 
 /** The QORT that went each way there was a payment; null until it is known. */

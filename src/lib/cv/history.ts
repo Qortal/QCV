@@ -100,6 +100,16 @@ export const peerCount = ({ peerTotals: t }: Peers) => t.in + t.out + t.both;
 /** False for a saved copy: it has the first few of each side, without the QORT. */
 export const isWhole = (p: Peers) => p.peers.length >= peerCount(p) && p.peers.every((x) => x.qort);
 
+/** What puts a connection first: the QORT that went either way, or the number of payments. */
+export type Order = 'qort' | 'payments';
+
+/** What `order` goes by; 0 QORT while it isn't known. */
+export const weightOf = (p: Peer, order: Order) => (order === 'payments' ? p.count : p.qort ? p.qort.in + p.qort.out : 0);
+
+/** The heaviest first; as many QORT: the most payments. */
+export const inOrder = (peers: readonly Peer[], order: Order): Peer[] =>
+  [...peers].sort((a, b) => weightOf(b, order) - weightOf(a, order) || b.count - a.count);
+
 /** Months since year 0 (UTC). */
 export function monthIndex(at: number): number {
   const d = new Date(at);

@@ -1316,6 +1316,10 @@ button.cv-work-item:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.web-tip .web-count {
+  display: block;
+  margin-bottom: 4px;
+}
 .web-tip .peer-amount {
   margin-left: auto;
   padding-left: 12px;
@@ -1336,8 +1340,15 @@ button.cv-work-item:hover {
 .web-foot .cv-show + .cv-show {
   margin-left: 0;
 }
-.web-foot > .cv-muted {
+.web-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
   margin-left: auto;
+}
+.web-order .cv-muted {
+  font-size: 13px;
 }
 
 /* Links */

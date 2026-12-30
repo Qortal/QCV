@@ -2,11 +2,11 @@
  * The web of connections, laid out as in Q-Mintership's Explorer: the account
  * in the middle, the accounts that paid it on the left, those it paid on the
  * right, and those paid both ways below: a few in a row, more on both sides
- * of the lower half. The most payments first and biggest. Each side is an arc
+ * of the lower half. The most QORT or payments first and biggest. Each side is an arc
  * and every line goes to its own place on it, so no line crosses another or
  * runs under a picture.
  */
-import { sideOf, type Peer, type Peers, type Side } from './history';
+import { inOrder, sideOf, weightOf, type Order, type Peer, type Peers, type Side } from './history';
 
 /** How many on each side, at first and when asked for more. */
 const SHOWN = { in: 5, out: 5, both: 6 };
@@ -28,6 +28,8 @@ export type WebNode = Peer & {
   /** px from the top. */
   y: number;
   size: number;
+  /** Of the biggest one's QORT or payments: 0 to 1. */
+  share: number;
 };
 
 export type Web = {
@@ -38,16 +40,23 @@ export type Web = {
   totals: Record<Side, number>;
 };
 
-export function webOf(history: Peers, more = false): Web {
+export function webOf(history: Peers, order: Order, more = false): Web {
   const max = more ? MORE : SHOWN;
-  const of = (side: Side) => history.peers.filter((p) => sideOf(p) === side).slice(0, max[side]);
+  const peers = inOrder(history.peers, order);
+  const of = (side: Side) => peers.filter((p) => sideOf(p) === side).slice(0, max[side]);
   const left = of('in');
   const right = of('out');
   const both = of('both');
-  const most = Math.max(1, ...[...left, ...right, ...both].map((p) => p.count));
-  // The area grows with the count.
-  const size = (p: Peer) =>
-    Math.round(most === 1 ? (SIZE.least + SIZE.most) / 2 : SIZE.least + Math.sqrt((p.count - 1) / (most - 1)) * (SIZE.most - SIZE.least));
+  // Nobody here has fewer payments than one; the QORT can be none.
+  const least = order === 'payments' ? 1 : 0;
+  const most = Math.max(least, ...[...left, ...right, ...both].map((p) => weightOf(p, order)));
+  // The area grows with it.
+  const looks = (p: Peer) => ({
+    share: most ? weightOf(p, order) / most : 0,
+    size: Math.round(
+      SIZE.least + (most === least ? 0.5 : Math.sqrt((weightOf(p, order) - least) / (most - least))) * (SIZE.most - SIZE.least),
+    ),
+  });
 
   const rows = Math.max(left.length, right.length);
   // With others below, the sides stay above the middle: the lines down have the lower half to themselves.
@@ -57,7 +66,7 @@ export function webOf(history: Peers, more = false): Web {
   const middle = Math.max(TOP + SIZE.most / 2 - highest, 74);
   const arc = (p: Peer, side: Side, place: 'left' | 'right', y: number, end: number): WebNode => {
     const x = Math.sqrt(1 - (y / end) ** 2);
-    return { ...p, side, place, x: place === 'left' ? -x : x, y: middle + y, size: size(p) };
+    return { ...p, side, place, x: place === 'left' ? -x : x, y: middle + y, ...looks(p) };
   };
   // The shorter side is centred on the longer one.
   const side = (list: Peer[], name: 'in' | 'out', place: 'left' | 'right') =>
@@ -81,13 +90,13 @@ export function webOf(history: Peers, more = false): Web {
   }
 
   const floor = middle + Math.max(lowest + 118, 126);
-  // The most payments in the middle, the others outwards.
+  // The biggest in the middle, the others outwards.
   const outwards: Peer[] = [];
   both.forEach((p, i) => (i % 2 ? outwards.push(p) : outwards.unshift(p)));
   const row = outwards.map((p, i): WebNode => {
     const x = (i + 0.5) / outwards.length;
     // A slight arc: the ends a little higher.
-    return { ...p, side: 'both', place: 'below', x, y: floor - Math.abs(x - 0.5) * 36, size: size(p) };
+    return { ...p, side: 'both', place: 'below', x, y: floor - Math.abs(x - 0.5) * 36, ...looks(p) };
   });
   return web([...sides, ...row], floor + UNDER);
 }
