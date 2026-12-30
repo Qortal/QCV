@@ -54,8 +54,8 @@ changed.
 
 `experience` is what the owner chose for the timeline, up to 15, each by its key (`src/lib/cv/experience.ts`)
 with a line of their own if they wrote one. Titles and dates are never in it: they come from the CV. Without
-it, QCV shows the milestones, the first site and the newest three, the two biggest groups and the first piece
-of work. Everything else is always behind "Show more".
+it, QCV shows everything when that is up to 12 entries; of more, the milestones, the first site and the newest
+three, the two biggest groups and the first piece of work. Everything else is always behind "Show more".
 
 `snapshot` holds what takes long to read: the counts of transactions, when each name was got and how much is
 published under it, the connections, the Q-Assets it created, and the work on QDN. The level, blocks minted,
