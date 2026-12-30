@@ -50,8 +50,8 @@ One `JSON` resource for each account, identifier `qcv-cv`, under its primary nam
 `links`, `pictures` and `snapshot` may be missing. A record is kept under 25,000 bytes. Each picture is an
 `IMAGE` resource of its own, identifier `qcv-picture-1` to `-3`; `at` is when it was last changed.
 
-`snapshot` holds what takes long to read: the counts of transactions, when each name was got, the
-connections, and the work on QDN. The level, blocks minted, MINTER membership, groups, QORT and Q-Assets held,
+`snapshot` holds what takes long to read: the counts of transactions, when each name was got and
+how much is published under it, the connections, and the work on QDN. The level, blocks minted, MINTER membership, groups, QORT and Q-Assets held,
 and which names the account owns are always read from the node. QORT minted is never in it: anyone can read a
 record.
 

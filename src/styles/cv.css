@@ -1256,20 +1256,19 @@ button.cv-work-item:hover {
   border-radius: 10px;
   object-fit: cover;
 }
-.cv-tag {
+.cv-name-works {
   flex: none;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--qp-primary-soft);
-  color: var(--qp-primary-text);
-  font-size: 11px;
-  font-weight: 650;
+  margin-left: auto;
+  color: var(--qp-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .cv-group-logo.is-round {
   border-radius: 50%;
 }
 .cv-group-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
   line-height: 1.35;

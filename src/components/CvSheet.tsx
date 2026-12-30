@@ -91,7 +91,7 @@ export function CvSheet({ address, viewer, asking, onSignIn, hidden, onHide }: P
     ...(work?.apps ?? []),
     ...(work?.sites.filter((s) => s.kind === 'website') ?? []),
   ];
-  const owned = ownedNames(cv.owned ?? [], history?.names ?? [], name);
+  const owned = ownedNames(cv.owned ?? [], history?.names ?? [], name, work?.byName);
   const links = pinned?.links ?? [];
   const pictures = pinned?.pictures ?? [];
 

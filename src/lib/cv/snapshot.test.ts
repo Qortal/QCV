@@ -33,6 +33,7 @@ const snapshot: Snapshot = {
   work: {
     sites: [{ kind: 'Q-App', name: 'Q-Ada', since: NOW - 50 * DAY }],
     apps: [{ app: 'Q-Tube', on: 'Q-Tube', logo: 'Q-Tube', one: 'video', many: 'videos', count: 14, since: 5, latest: 9, name: 'ada' }],
+    byName: new Map([['ada-shop', 90], ['ada', 14]]),
     total: 15,
   },
 };
@@ -46,6 +47,7 @@ it('leaves out what a CV doesn’t show: names and groups it no longer owns', ()
   const more = {
     ...snapshot,
     history: { ...snapshot.history, names: [...snapshot.history.names, { name: 'old-name', at: 5, how: 'registered' as const }] },
+    work: { ...snapshot.work, byName: new Map([['old-name', 7], ['ada', 14]]) },
   };
   expect(JSON.stringify(packSnapshot(more, 'ada', { groups: [], names: ['ada'] }))).not.toMatch(/old-name|ada-shop|Readers/);
   expect(packSnapshot(more, 'ada', { groups: [], names: ['ada'] }).name?.name).toBe('ada');
@@ -53,10 +55,11 @@ it('leaves out what a CV doesn’t show: names and groups it no longer owns', ()
 
 it('opens a copy from before all the names were in it', () => {
   const old = published();
-  for (const key of ['names', 'firstName']) delete old[key];
+  for (const key of ['names', 'firstName', 'byName']) delete old[key];
   expect(parseSnapshot(old)).toEqual({
     ...snapshot,
     history: { ...snapshot.history, names: snapshot.history.names.slice(0, 1), firstName: null },
+    work: { ...snapshot.work, byName: new Map() },
   });
 });
 
@@ -78,6 +81,7 @@ it('takes nothing in it on trust', () => {
     name: { name: 5 },
     names: [['ok', 5, 'stolen'], ['no date', 0], [7, 7], 'x'],
     firstName: 'ada',
+    byName: [['ok', 3], ['none', 0], [7, 7], ['odd', 'many']],
     started: [[{}, 1]],
   })!;
   expect(read.history.made).toBe(0);
@@ -87,6 +91,7 @@ it('takes nothing in it on trust', () => {
   expect(read.history.peerTotals).toEqual({ in: 0, out: 1, both: 0 });
   expect(read.history.names).toEqual([{ name: 'ok', at: 5, how: 'registered' }]);
   expect(read.history.firstName).toBeNull();
+  expect([...read.work.byName]).toEqual([['ok', 3]]);
   expect(read.history.groupsStarted).toEqual([]);
   expect(read.work.sites).toEqual([{ kind: 'Q-App', name: 'Q-Ada', since: 0 }]);
   expect(read.work.apps.map((a) => [a.app, a.name])).toEqual([['Torq', '']]);

@@ -34,6 +34,7 @@ const facts = (over: Partial<CvFacts> = {}): CvFacts => ({
   work: {
     sites: [{ kind: 'Q-App', name: 'Q-Ada', since: at(2025, 2) }],
     apps: [{ app: 'Q-Tube', on: 'Q-Tube', logo: 'Q-Tube', one: 'video', many: 'videos', count: 14, since: at(2024, 6), latest: at(2026, 1), name: 'ada' }],
+    byName: new Map(),
     total: 15,
   },
   ...over,
@@ -56,7 +57,7 @@ describe('profileOf', () => {
     const quiet = facts({
       name: '',
       groups: [],
-      work: { sites: [], apps: [], total: 0 },
+      work: { sites: [], apps: [], byName: new Map(), total: 0 },
       standing: { level: 0, blocksMinted: 0, minter: false, minterAdmin: false, joinedMinterAt: null },
       history: history({ made: 1, activeDays: 1 }),
     });

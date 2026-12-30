@@ -43,6 +43,8 @@ export type Work = {
   apps: AppWork[];
   /** How many pieces of work: sites and everything made with an app. */
   total: number;
+  /** How many publishes of any kind are under each name; empty in a copy from before they were counted. */
+  byName: ReadonlyMap<string, number>;
 };
 
 type AppKind = Pick<AppWork, 'app' | 'on' | 'logo' | 'one' | 'many'> & {
@@ -165,6 +167,7 @@ export function workOf(resources: readonly Resource[]): Work {
   const sites = new Map<string, Site>();
   const apps = new Map<string, AppWork>();
   const names = new Map<string, Map<string, number>>();
+  const byName = new Map<string, number>();
   const seen = new Set<string>();
   for (const r of resources) {
     const name = (r.name ?? '').trim();
@@ -174,6 +177,7 @@ export function workOf(resources: readonly Resource[]): Work {
     const key = `${name}\n${svc}\n${id}`;
     if (!name || r.size === DELETED_SIZE || seen.has(key)) continue;
     seen.add(key);
+    byName.set(name, (byName.get(name) ?? 0) + 1);
     if (svc === 'APP' || svc === 'WEBSITE') {
       if (isTestName(name)) continue;
       const site = sites.get(`${svc}\n${name}`);
@@ -201,6 +205,7 @@ export function workOf(resources: readonly Resource[]): Work {
   const total = sites.size + [...apps.values()].reduce((sum, a) => sum + a.count, 0);
   return {
     total,
+    byName,
     sites: [...sites.values()].sort((a, b) =>
       a.kind === b.kind ? a.since - b.since : a.kind === 'Q-App' ? -1 : 1,
     ),
