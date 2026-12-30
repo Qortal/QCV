@@ -582,13 +582,23 @@ button.cv-photo:hover .cv-photo-img {
   height: 250px;
   flex: none;
 }
-/* One large, two beside it. */
+/* One large, two beside it: it is as tall as they are with what is written under them. */
 .cv-pictures.has-3 {
   grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-  grid-template-rows: repeat(2, 180px);
 }
 .cv-pictures.has-3 li:first-child {
   grid-row: 1 / 3;
+}
+.cv-pictures.has-3 li:first-child button {
+  position: relative;
+}
+.cv-pictures.has-3 li:first-child img {
+  position: absolute;
+  inset: 0;
+}
+.cv-pictures.has-3 li:not(:first-child) button {
+  height: 160px;
+  flex: none;
 }
 
 /* Experience */
@@ -1377,8 +1387,20 @@ button.cv-work-item:hover {
   .cv-pictures.has-2 button {
     height: 150px;
   }
+  /* The large one above, the two under it. */
   .cv-pictures.has-3 {
-    grid-template-rows: repeat(2, 120px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cv-pictures.has-3 li:first-child {
+    grid-row: auto;
+    grid-column: 1 / 3;
+  }
+  .cv-pictures.has-3 li:first-child button {
+    height: 210px;
+    flex: none;
+  }
+  .cv-pictures.has-3 li:not(:first-child) button {
+    height: 120px;
   }
   /* No room for names: they are in the list under it. */
   .web {
@@ -1494,8 +1516,8 @@ button.cv-work-item:hover {
 .cv-print .cv-pictures.has-2 button {
   height: 170px;
 }
-.cv-print .cv-pictures.has-3 {
-  grid-template-rows: repeat(2, 122px);
+.cv-print .cv-pictures.has-3 li:not(:first-child) button {
+  height: 112px;
 }
 .cv-print .web {
   --edge: 122px;
