@@ -768,6 +768,7 @@ button.cv-photo:hover .cv-photo-img {
   list-style: none;
 }
 .cv-work-item {
+  height: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
