@@ -37,3 +37,26 @@ it('asks Hub whether it is there, and does not wait for ever', async () => {
   await vi.advanceTimersByTimeAsync(3_000);
   expect(await alone).toBe(false);
 });
+
+it('counts an answer that comes after the wait', async () => {
+  vi.resetModules();
+  vi.useFakeTimers();
+  vi.stubGlobal('qortalRequest', () => new Promise((done) => setTimeout(() => done('HUB_ELECTRON'), 5_000)));
+  const { insideHub } = await import('./hub');
+  const first = insideHub();
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(await first).toBe(false);
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(await insideHub()).toBe(true);
+});
+
+it('asks again after a request that failed', async () => {
+  vi.resetModules();
+  const request = vi.fn().mockRejectedValueOnce(new Error('Timed out')).mockResolvedValue('HUB_ELECTRON');
+  vi.stubGlobal('qortalRequest', request);
+  const { insideHub } = await import('./hub');
+  expect(await insideHub()).toBe(false);
+  expect(await insideHub()).toBe(true);
+  expect(await insideHub()).toBe(true);
+  expect(request).toHaveBeenCalledTimes(2);
+});
