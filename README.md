@@ -63,8 +63,9 @@ MINTER membership, groups, QORT and Q-Assets held, and which names the account o
 node. QORT minted is never in it: anyone can read a record.
 
 Of the connections it holds the first 12 on each side and how many there are. "See all" reads the account's
-payments from the node, every one of them, and lists everyone with the QORT that went each way. Those amounts
-are never in the saved copy, where anyone could write any figure, nor in a PDF.
+payments from the node, every one of them, and lists everyone with the QORT that went each way. The web
+goes by those amounts too, or by the number of payments. They are never in the saved copy, where anyone could
+write any figure: a pinned CV reads the payments when it is opened.
 
 Unpinning publishes `"removed": true` over the record with an empty text. A pin counts only while the name
 that published it is the primary name of `address`.

@@ -6,11 +6,10 @@ export type Everyone = {
   /** Null until read. */
   all: Peers | null;
   failed: boolean;
-  /** Reads them, unless they are here or on their way; again after a failure. */
-  want: () => void;
+  retry: () => void;
 };
 
-/** Everyone the account traded payments with, and the QORT: what the CV holds, or read when wanted if that is a saved copy. */
+/** Everyone the account traded payments with, and the QORT: what the CV holds, or read now if that is a saved copy. */
 export function useEveryone(address: string, history: Peers): Everyone {
   const [read, setRead] = useState<Peers | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -19,7 +18,7 @@ export function useEveryone(address: string, history: Peers): Everyone {
   const here = all !== null;
 
   useEffect(() => {
-    if (here || !attempt) return;
+    if (here) return;
     const stop = new AbortController();
     readPeers(address, stop.signal).then(setRead, () => {
       if (!stop.signal.aborted) setFailed(true);
@@ -27,10 +26,9 @@ export function useEveryone(address: string, history: Peers): Everyone {
     return () => stop.abort();
   }, [address, here, attempt]);
 
-  const want = useCallback(() => {
-    if (attempt && !failed) return;
+  const retry = useCallback(() => {
     setFailed(false);
-    setAttempt(attempt + 1);
-  }, [attempt, failed]);
-  return { all, failed, want };
+    setAttempt((n) => n + 1);
+  }, []);
+  return { all, failed, retry };
 }
