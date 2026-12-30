@@ -47,6 +47,7 @@ describe('workOf', () => {
       { name: 'Q-Ada-TEST', service: 'APP', created: 7 },
     ]);
     expect(w.sites.map((s) => `${s.kind} ${s.name}`)).toEqual(['Q-App Q-Ada', 'website Ada Shop']);
+    expect([...w.byName]).toEqual([['ada', 2], ['Ada Shop', 1], ['Q-Ada', 1], ['Q-Ada-TEST', 1]]);
     expect(w.apps).toMatchObject([{ app: 'Q-Tube', count: 2, since: 10, latest: 90 }]);
     expect(w.total).toBe(4);
   });

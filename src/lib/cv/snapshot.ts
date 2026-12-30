@@ -40,6 +40,8 @@ export type SavedCopy = {
   firstName?: NameEvent;
   /** The other names it owns: [name, when it got it, how]. */
   names?: [string, number, NameEvent['how']][];
+  /** The names it publishes under: [name, publishes], the most first. */
+  byName?: [string, number][];
   /** [group, when it was started]. */
   started: [string, number][];
   adminAt?: number;
@@ -66,6 +68,12 @@ export function packSnapshot(s: Snapshot, name: string, owns: Owns, sites = SITE
   const got = new Map([...h.names].sort((a, b) => a.at - b.at).map((n) => [n.name, n]));
   const primary = got.get(name);
   const others = sites ? [...got.values()].filter((n) => n !== primary && owns.names?.includes(n.name)).slice(0, NAMES_MAX) : [];
+  const byName = sites
+    ? [...s.work.byName]
+        .filter(([n]) => !owns.names || owns.names.includes(n))
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, NAMES_MAX)
+    : [];
   return {
     at: s.at,
     made: h.made,
@@ -82,6 +90,7 @@ export function packSnapshot(s: Snapshot, name: string, owns: Owns, sites = SITE
     ...(primary ? { name: primary } : {}),
     ...(h.firstName ? { firstName: h.firstName } : {}),
     ...(others.length ? { names: others.map((n): [string, number, NameEvent['how']] => [n.name, n.at, n.how]) } : {}),
+    ...(byName.length ? { byName } : {}),
     started: h.groupsStarted
       .filter((g) => !owns.groups || owns.groups.includes(g.name))
       .slice(0, STARTED_MAX)
@@ -147,6 +156,9 @@ export function parseSnapshot(body: unknown): Snapshot | null {
   const sites = rows(s.sites, 200)
     .map(([kind, name, since]): Site => ({ kind: kind === 'app' ? 'Q-App' : 'website', name: text(name), since: num(since) }))
     .filter((x) => x.name);
+  const byName = new Map(
+    rows(s.byName, 500).flatMap(([name, count]): [string, number][] => (text(name) && num(count) ? [[text(name), num(count)]] : [])),
+  );
   const apps = rows(s.apps, 50).flatMap(([app, count, since, latest, name]): AppWork[] => {
     const k = kindNamed(text(app));
     if (!k || !num(count)) return [];
@@ -173,6 +185,6 @@ export function parseSnapshot(body: unknown): Snapshot | null {
         .filter((g) => g.name && g.at),
       minterAdminAt: num(s.adminAt) || null,
     },
-    work: { sites, apps, total: num(s.works) || sites.length + apps.reduce((sum, a) => sum + a.count, 0) },
+    work: { sites, apps, byName, total: num(s.works) || sites.length + apps.reduce((sum, a) => sum + a.count, 0) },
   };
 }

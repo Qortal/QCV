@@ -177,11 +177,16 @@ export function NameRow({ owned, primary }: { owned: OwnedName; primary: boolean
           <strong>
             <Name>{owned.name}</Name>
           </strong>
-          {primary ? <span className="cv-tag">Primary</span> : null}
+          {owned.works ? (
+            <span className="cv-name-works" title={`${plural(owned.works, 'publish', 'publishes')} on QDN under this name`}>
+              {formatCount(owned.works)}
+            </span>
+          ) : null}
         </span>
-        {owned.at && owned.how ? (
-          <span title={formatMoment(owned.at, true)}>
-            {GOT_WORDS[owned.how]} {formatDate(owned.at)}
+        {primary || (owned.at && owned.how) ? (
+          <span title={owned.at && owned.how ? `${GOT_WORDS[owned.how]} ${formatMoment(owned.at, true)}` : undefined}>
+            {primary ? <em>Primary</em> : owned.how ? GOT_WORDS[owned.how] : null}
+            {owned.at ? `${primary ? ' · ' : ' '}${formatDate(owned.at)}` : null}
           </span>
         ) : null}
       </span>
