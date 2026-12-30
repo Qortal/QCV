@@ -3,11 +3,15 @@
 A CV for anyone on Qortal, made from what is public on the chain and QDN. Look up a name or address,
 or sign in through Qortal Hub for your own. Save it as a PDF or share a link to it.
 
-People can write about themselves and pin their CV. Minter Admins, and minters at level 5 or above, can
-nominate someone from the pinned CVs: QCV opens Q-Mintership's nomination form for them.
+Anyone can pin their CV, minter or not, with a few words about themselves, up to three pictures and links.
+A pinned CV holds a copy of itself, so it opens at once; its owner can update it. The pinned CVs can be
+narrowed to members of the MINTER group or to everyone else. Minter Admins, and minters at level 5 or above,
+can nominate someone from there: QCV opens Q-Mintership's nomination form for them.
 
-QCV reads from the node that serves it and nothing else. The only thing it publishes is a person's own
-pinned CV, which Hub asks them to approve.
+QCV is dark until someone chooses the light theme. The PDF is made in the theme on screen.
+
+QCV reads from the node that serves it and nothing else. The only things it publishes are a person's own
+pinned CV and its pictures, which Hub asks them to approve.
 
 ## Links
 
@@ -30,11 +34,26 @@ npm run package:qapp   # release/qcv-qapp.zip, ready to publish as an APP
 One `JSON` resource for each account, identifier `qcv-cv`, under its primary name:
 
 ```json
-{ "schema": "qcv-pinned-cv-v1", "address": "Q…", "about": "…", "pinnedAt": 0, "updatedAt": 0 }
+{
+  "schema": "qcv-pinned-cv-v1",
+  "address": "Q…",
+  "about": "…",
+  "links": [{ "url": "qortal://… or https://…", "title": "…" }],
+  "pictures": [{ "slot": 1, "at": 0, "text": "…" }],
+  "pinnedAt": 0,
+  "updatedAt": 0,
+  "snapshot": { "at": 0, "made": 0, "…": "src/lib/cv/snapshot.ts" }
+}
 ```
 
-Unpinning publishes `"removed": true` over it with an empty text. A pin counts only while the name that
-published it is the primary name of `address`.
+`links`, `pictures` and `snapshot` may be missing. A record is kept under 25,000 bytes. Each picture is an
+`IMAGE` resource of its own, identifier `qcv-picture-1` to `-3`; `at` is when it was last changed.
+
+`snapshot` holds what takes long to read: the counts of transactions, the connections, and the work on QDN.
+The level, blocks minted, MINTER membership and groups are always read from the node.
+
+Unpinning publishes `"removed": true` over the record with an empty text. A pin counts only while the name
+that published it is the primary name of `address`.
 
 ## Credits
 
