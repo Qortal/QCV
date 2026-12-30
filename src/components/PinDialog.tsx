@@ -64,6 +64,7 @@ export function PinDialog({ name, address, pin, copy, owns, onChange, onClose }:
           links: written.map(({ title, url }) => ({ title, url })),
           // Published now, so given this moment for a start: publishPin dates the new ones.
           pictures: pictures.map(({ slot, at, text }) => ({ slot, at: at || Date.now(), text })),
+          experience: pin?.experience ?? null,
           saved: copy,
         };
         onChange(await publishPin(name, address, content, pin, added, owns));

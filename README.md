@@ -41,19 +41,25 @@ One `JSON` resource for each account, identifier `qcv-cv`, under its primary nam
   "about": "…",
   "links": [{ "url": "qortal://… or https://…", "title": "…" }],
   "pictures": [{ "slot": 1, "at": 0, "text": "…" }],
+  "experience": [{ "key": "app:Q-Example", "note": "…" }],
   "pinnedAt": 0,
   "updatedAt": 0,
   "snapshot": { "at": 0, "made": 0, "…": "src/lib/cv/snapshot.ts" }
 }
 ```
 
-`links`, `pictures` and `snapshot` may be missing. A record is kept under 25,000 bytes. Each picture is an
-`IMAGE` resource of its own, identifier `qcv-picture-1` to `-3`; `at` is when it was last changed.
+`links`, `pictures`, `experience` and `snapshot` may be missing. A record is kept under 25,000 bytes. Each
+picture is an `IMAGE` resource of its own, identifier `qcv-picture-1` to `-3`; `at` is when it was last
+changed.
 
-`snapshot` holds what takes long to read: the counts of transactions, when each name was got and
-how much is published under it, the connections, and the work on QDN. The level, blocks minted, MINTER membership, groups, QORT and Q-Assets held,
-and which names the account owns are always read from the node. QORT minted is never in it: anyone can read a
-record.
+`experience` is what the owner chose for the timeline, up to 15, each by its key (`src/lib/cv/experience.ts`) with
+a line of their own if they wrote one. Titles and dates are never in it: they come from the CV. Without it, QCV
+shows the milestones, the first site and the newest three, the two biggest groups and the first piece of work.
+
+`snapshot` holds what takes long to read: the counts of transactions, when each name was got and how much is
+published under it, the connections, the Q-Assets it created, and the work on QDN. The level, blocks minted,
+MINTER membership, groups, QORT and Q-Assets held, and which names the account owns are always read from the
+node. QORT minted is never in it: anyone can read a record.
 
 Unpinning publishes `"removed": true` over the record with an empty text. A pin counts only while the name
 that published it is the primary name of `address`.

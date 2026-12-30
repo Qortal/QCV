@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { monthIndex, type History } from './history';
-import { experienceOf, list, periodsOf, profileOf, skillsOf, type CvFacts } from './profile';
+import { list, periodsOf, profileOf, skillsOf, type CvFacts } from './profile';
 
 const at = (y: number, m: number, d = 1) => Date.UTC(y, m - 1, d, 12);
 const NOW = at(2026, 6, 15);
@@ -17,6 +17,7 @@ const history = (over: Partial<History> = {}): History => ({
   names: [{ name: 'ada', at: at(2024, 3, 2), how: 'registered' }],
   firstName: null,
   groupsStarted: [{ name: 'Readers', at: at(2025, 1) }],
+  assetsIssued: [],
   minterAdminAt: null,
   ...over,
 });
@@ -71,41 +72,6 @@ describe('profileOf', () => {
       'ada has minted 72,100 blocks and is at level 3.',
     );
     expect(profileOf(facts({ history: null, firstSeen: null, work: null, groups: null, standing: null }), NOW)).toBe('');
-  });
-});
-
-describe('experienceOf', () => {
-  it('goes from the newest to the first seen', () => {
-    expect(experienceOf(facts()).map((s) => s.title)).toEqual([
-      'Joined the MINTER group',
-      'Published the Q-App Q-Ada',
-      'Started the group Readers',
-      'First video published',
-      'Registered the name ada',
-      'First seen on Qortal',
-    ]);
-  });
-
-  it('gives the first name with its exact time, and the primary one too when it is another', () => {
-    const first = { name: 'ada', at: at(2024, 3, 2), how: 'registered' as const };
-    const later = { name: 'lane', at: at(2025, 3), how: 'bought' as const };
-    const titles = (name: string) =>
-      experienceOf(facts({ name, history: history({ names: [first, later], firstName: first }) }))
-        .filter((s) => s.mark && 'icon' in s.mark && ['badge', 'flag'].includes(s.mark.icon))
-        .map((s) => [s.title, Boolean(s.exact)]);
-    expect(titles('ada')).toEqual([['First name registered: ada', true], ['First seen on Qortal', true]]);
-    expect(titles('lane')).toEqual([
-      ['Bought the name lane', true],
-      ['First name registered: ada', true],
-      ['First seen on Qortal', true],
-    ]);
-  });
-
-  it('names a Minter Admin only while they are one', () => {
-    const h = history({ minterAdminAt: at(2026, 1) });
-    const admin = { ...facts().standing!, minterAdmin: true };
-    expect(experienceOf(facts({ history: h })).some((s) => s.key === 'admin')).toBe(false);
-    expect(experienceOf(facts({ history: h, standing: admin }))[0]!.title).toBe('Became a Minter Admin');
   });
 });
 

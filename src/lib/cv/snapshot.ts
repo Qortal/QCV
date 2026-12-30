@@ -6,6 +6,7 @@
  * everyone sees that on a CV, and anyone can read this.
  */
 import { isAddress } from '../node';
+import { assetKey, groupKey, nameKey, siteKey } from './experience';
 import { FAMILY_LABEL, type Family } from './families';
 import { sideOf, type History, type NameEvent, type Peer, type Side } from './history';
 import { kindNamed, type AppWork, type Site, type Work } from './work';
@@ -44,6 +45,8 @@ export type SavedCopy = {
   byName?: [string, number][];
   /** [group, when it was started]. */
   started: [string, number][];
+  /** The Q-Assets it created: [id, name, when]. */
+  assets?: [number, string, number][];
   adminAt?: number;
   /** ['app' or 'website', name, since, latest]. */
   sites: ['app' | 'website', string, number, number][];
@@ -53,22 +56,50 @@ export type SavedCopy = {
 };
 
 const PEERS_A_SIDE = 12;
-const STARTED_MAX = 20;
+const STARTED_MAX = 40;
+const ASSETS_MAX = 30;
 export const SITES_MAX = 60;
 const NAMES_MAX = 150;
 
 const SIDES: readonly Side[] = ['in', 'out', 'both'];
 
 /** The groups and names an account owns now: only those are dated on a CV. Null for what wasn't read. */
-export type Owns = { groups: readonly string[] | null; names: readonly string[] | null };
+export type Owns = { groups: readonly { id: number; name: string }[] | null; names: readonly string[] | null };
 
-/** What is published. `sites` is the most Q-Apps and websites in it; with none, only the names a CV starts with. */
-export function packSnapshot(s: Snapshot, name: string, owns: Owns, sites = SITES_MAX): SavedCopy {
+/** The first `max` of them, and any the owner chose for the experience. */
+function some<T>(items: readonly T[], max: number, chosen: ReadonlySet<string>, keyOf: (item: T) => string): T[] {
+  let room = max - items.filter((x) => chosen.has(keyOf(x))).length;
+  return items.filter((x) => chosen.has(keyOf(x)) || room-- > 0);
+}
+
+/**
+ * What is published. `sites` is the most Q-Apps and websites in it; with none, only the names a CV starts with.
+ * What the owner chose for the experience (`chosen`: their keys) is always in it.
+ */
+export function packSnapshot(
+  s: Snapshot,
+  name: string,
+  owns: Owns,
+  sites = SITES_MAX,
+  chosen: ReadonlySet<string> = new Set(),
+): SavedCopy {
   const h = s.history;
   const got = new Map([...h.names].sort((a, b) => a.at - b.at).map((n) => [n.name, n]));
   const primary = got.get(name);
-  const others = sites ? [...got.values()].filter((n) => n !== primary && owns.names?.includes(n.name)).slice(0, NAMES_MAX) : [];
-  const kept = new Set([...s.work.sites].sort((a, b) => b.latest - a.latest).slice(0, sites));
+  const others = some(
+    [...got.values()].filter((n) => n !== primary && owns.names?.includes(n.name)),
+    sites ? NAMES_MAX : 0,
+    chosen,
+    (n) => nameKey(n.name),
+  );
+  // The biggest groups first, as they come.
+  const started = owns.groups
+    ? owns.groups.flatMap(({ id, name: group }) => {
+        const g = h.groupsStarted.find((x) => x.name === group);
+        return g ? [{ ...g, key: groupKey(id) }] : [];
+      })
+    : h.groupsStarted.map((g) => ({ ...g, key: '' }));
+  const kept = new Set(some([...s.work.sites].sort((a, b) => b.latest - a.latest), sites, chosen, siteKey));
   const byName = sites
     ? [...s.work.byName]
         .filter(([n]) => !owns.names || owns.names.includes(n))
@@ -92,10 +123,10 @@ export function packSnapshot(s: Snapshot, name: string, owns: Owns, sites = SITE
     ...(h.firstName ? { firstName: h.firstName } : {}),
     ...(others.length ? { names: others.map((n): [string, number, NameEvent['how']] => [n.name, n.at, n.how]) } : {}),
     ...(byName.length ? { byName } : {}),
-    started: h.groupsStarted
-      .filter((g) => !owns.groups || owns.groups.includes(g.name))
-      .slice(0, STARTED_MAX)
-      .map((g): [string, number] => [g.name, g.at]),
+    started: some(started, STARTED_MAX, chosen, (g) => g.key).map((g): [string, number] => [g.name, g.at]),
+    ...(h.assetsIssued.length
+      ? { assets: some(h.assetsIssued, ASSETS_MAX, chosen, (a) => assetKey(a.id)).map((a): [number, string, number] => [a.id, a.name, a.at]) }
+      : {}),
     ...(h.minterAdminAt ? { adminAt: h.minterAdminAt } : {}),
     sites: s.work.sites
       .filter((x) => kept.has(x))
@@ -191,6 +222,9 @@ export function parseSnapshot(body: unknown): Snapshot | null {
       groupsStarted: rows(s.started, 50)
         .map(([name, at]) => ({ name: text(name), at: num(at) }))
         .filter((g) => g.name && g.at),
+      assetsIssued: rows(s.assets, 100)
+        .map(([id, name, at]) => ({ id: num(id), name: text(name), at: num(at) }))
+        .filter((a) => Number.isInteger(a.id) && a.id > 0 && a.name && a.at),
       minterAdminAt: num(s.adminAt) || null,
     },
     work: { sites, apps, byName, total: num(s.works) || sites.length + apps.reduce((sum, a) => sum + a.count, 0) },

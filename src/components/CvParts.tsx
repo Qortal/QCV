@@ -1,9 +1,10 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Family } from '../lib/cv/families';
 import type { Asset } from '../lib/cv/holdings';
 import type { Cv } from '../lib/cv/load';
 import type { OwnedName } from '../lib/cv/owned';
-import type { Group, Skill, Step, StepMark } from '../lib/cv/profile';
+import type { Step, StepMark } from '../lib/cv/experience';
+import type { Group, Skill } from '../lib/cv/profile';
 import type { AppWork, Site } from '../lib/cv/work';
 import { cx } from '../lib/cx';
 import { formatAmount, formatCount, formatDate, formatMoment, formatMonth, plural } from '../lib/format';
@@ -54,7 +55,7 @@ export function Shown<T>({
   );
 }
 
-function Mark({ mark }: { mark: StepMark }) {
+export function StepSign({ mark }: { mark: StepMark }) {
   if ('icon' in mark) {
     return (
       <span className="cv-tl-mark is-icon">
@@ -62,6 +63,7 @@ function Mark({ mark }: { mark: StepMark }) {
       </span>
     );
   }
+  if ('coin' in mark) return <QdnImage image={mark.coin} stand={letterTile(mark.name)} size={34} className="cv-tl-mark" />;
   return 'avatar' in mark ? (
     <Avatar name={mark.avatar} size={34} className="cv-tl-mark" />
   ) : (
@@ -69,12 +71,18 @@ function Mark({ mark }: { mark: StepMark }) {
   );
 }
 
-export function Timeline({ steps }: { steps: readonly Step[] }) {
+/** Newest first, in one column or, where there is room, two: down the first, then down the second. */
+function Steps({ steps }: { steps: readonly Step[] }) {
+  const rows = Math.ceil(steps.length / 2);
   return (
-    <ol className="cv-timeline">
+    <ol className="cv-timeline" style={{ '--cv-rows': rows } as CSSProperties}>
       {steps.map((s, i) => (
-        <li key={s.key} className={cx('cv-tl-item', `is-${s.tone}`)} style={{ '--cv-j': i } as CSSProperties}>
-          <Mark mark={s.mark} />
+        <li
+          key={s.key}
+          className={cx('cv-tl-item', `is-${s.tone}`, i === rows - 1 && 'is-foot', i === rows && 'is-top')}
+          style={{ '--cv-j': Math.min(i, 15) } as CSSProperties}
+        >
+          <StepSign mark={s.mark} />
           <span className="cv-tl-what">
             <strong>{s.title}</strong>
             <span>
@@ -83,10 +91,39 @@ export function Timeline({ steps }: { steps: readonly Step[] }) {
               </time>
               {s.detail ? ` · ${s.detail}` : ''}
             </span>
+            {s.note ? <span className="cv-tl-note">{`“${s.note}”`}</span> : null}
           </span>
         </li>
       ))}
     </ol>
+  );
+}
+
+const yearOf = (at: number) => new Date(at).getFullYear();
+
+/** The experience. `all`: the same with everything else in it, shown by year on request. */
+export function Timeline({ steps, all }: { steps: readonly Step[]; all: readonly Step[] }) {
+  const [open, setOpen] = useState(false);
+  const rest = all.length - steps.length;
+  const years = open && rest > 0 ? [...new Set(all.map((s) => yearOf(s.at)))] : [];
+  return (
+    <div className="cv-times">
+      {years.length ? (
+        years.map((year) => (
+          <Fragment key={year}>
+            <h3 className="cv-tl-year">{year}</h3>
+            <Steps steps={all.filter((s) => yearOf(s.at) === year)} />
+          </Fragment>
+        ))
+      ) : (
+        <Steps steps={steps} />
+      )}
+      {rest > 0 ? (
+        <button type="button" className="btn btn-text cv-show" onClick={() => setOpen((v) => !v)}>
+          {open ? 'Show fewer' : `Show ${rest} more`}
+        </button>
+      ) : null}
+    </div>
   );
 }
 

@@ -74,8 +74,11 @@ describe('HistoryCounter', () => {
       tx('UPDATE_NAME', day(2), { name: 'ada', newName: 'ada2' }),
       tx('BUY_NAME', day(3), { name: 'shop' }),
       tx('CREATE_GROUP', day(4), { groupName: 'Readers' }),
+      tx('ISSUE_ASSET', day(5), { assetId: 96, assetName: 'ADA' }),
+      tx('ISSUE_ASSET', day(5), { assetId: 97, assetName: 'BEN', creatorAddress: ADA }),
     ]);
     expect(h.names.map((x) => `${x.how} ${x.name}`)).toEqual(['registered ada', 'renamed ada2', 'bought shop']);
+    expect(h.assetsIssued).toEqual([{ id: 96, name: 'ADA', at: day(5) }]);
     expect(h.groupsStarted).toEqual([{ name: 'Readers', at: day(4) }]);
     expect(h.firstName).toEqual({ name: 'ada', at: day(1), how: 'registered' });
   });

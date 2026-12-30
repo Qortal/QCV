@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { snapshotOf, useCv, type Cv, type PartState } from '../lib/cv/load';
-import { experienceOf, profileOf, skillsOf } from '../lib/cv/profile';
+import { experienceOf } from '../lib/cv/experience';
+import { profileOf, skillsOf } from '../lib/cv/profile';
 import { ownedNames } from '../lib/cv/owned';
 import type { Owns } from '../lib/cv/snapshot';
 import { useMinted } from '../lib/cv/useMinted';
@@ -19,6 +20,7 @@ import { ChooseSections } from './ChooseSections';
 import { ConnectionsWeb } from './ConnectionsWeb';
 import { CvHead, CvStats } from './CvHead';
 import { AboutText, AssetTile, GroupRow, InkLine, NameRow, Shown, Skills, Timeline, WorkTile } from './CvParts';
+import { ExperienceDialog } from './ExperienceDialog';
 import { Icon } from './Icon';
 import { LinkCard } from './LinkCard';
 import { PhotoView } from './PhotoView';
@@ -37,7 +39,7 @@ type Props = {
   onHide: (hidden: ReadonlySet<SectionId>) => void;
 };
 
-const ownsOf = (cv: Cv): Owns => ({ groups: cv.groups?.filter((g) => g.owner).map((g) => g.name) ?? null, names: cv.owned });
+const ownsOf = (cv: Cv): Owns => ({ groups: cv.groups?.filter((g) => g.owner) ?? null, names: cv.owned });
 
 /** An account's CV. Give it the address as its key: each account starts afresh. */
 export function CvSheet({ address, viewer, asking, onSignIn, hidden, onHide }: Props) {
@@ -60,6 +62,7 @@ export function CvSheet({ address, viewer, asking, onSignIn, hidden, onHide }: P
   const [photo, setPhoto] = useState<'avatar' | CvPicture | null>(null);
   const [items, setItems] = useState<AppWork | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [pdfStep, setPdfStep] = useState<'making' | 'saving' | null>(null);
   const [saveStep, setSaveStep] = useState<'reading' | 'hub' | null>(null);
 
@@ -83,7 +86,7 @@ export function CvSheet({ address, viewer, asking, onSignIn, hidden, onHide }: P
   }, [address]);
 
   const profile = useMemo(() => profileOf(cv), [cv]);
-  const steps = useMemo(() => experienceOf(cv), [cv]);
+  const { steps, all } = useMemo(() => experienceOf(cv, pinned?.experience ?? null), [cv, pinned]);
   const skills = useMemo(() => (history ? skillsOf(history) : []), [history]);
   const works = useMemo(() => (work ? newestFirst(work) : []), [work]);
   const owned = ownedNames(cv.owned ?? [], history?.names ?? [], name, work?.byName);
@@ -126,6 +129,12 @@ export function CvSheet({ address, viewer, asking, onSignIn, hidden, onHide }: P
     }
   };
 
+  /** Its owner chooses from everything there is, so what the saved copy lacks is read behind the list. */
+  const choose = () => {
+    setChoosing(true);
+    if (!fresh && !refreshing) readNow();
+  };
+
   /** Publishes the pin again with this copy of the CV in it. */
   const saveCopy = useCallback(
     async (from: Cv) => {
@@ -162,11 +171,12 @@ export function CvSheet({ address, viewer, asking, onSignIn, hidden, onHide }: P
     photoRef.current?.focus({ preventScroll: true });
   }, []);
 
-  const section = (id: SectionId, title: string, state: PartState, body: () => ReactNode, wait = 3) => (
+  const section = (id: SectionId, title: string, state: PartState, body: () => ReactNode, wait = 3, act: ReactNode = null) => (
     <section className={`cv-section is-${id}`} aria-labelledby={`${ids}-${id}`} hidden={hidden.has(id)}>
       <h2 className="cv-section-title" id={`${ids}-${id}`}>
         {title}
       </h2>
+      {act}
       {state === 'done' ? (
         <div className="cv-written">{body()}</div>
       ) : state === 'failed' ? (
@@ -348,10 +358,21 @@ export function CvSheet({ address, viewer, asking, onSignIn, hidden, onHide }: P
             {section(
               'experience',
               'Experience',
-              overall,
+              // What its owner chose is in the pin.
+              pin === 'reading' ? 'reading' : overall,
               () =>
-                steps.length ? <Timeline steps={steps} /> : <p className="cv-muted">{failed ? 'Not read.' : 'Nothing on record yet.'}</p>,
+                steps.length ? (
+                  <Timeline steps={steps} all={all} />
+                ) : (
+                  <p className="cv-muted">{failed ? 'Not read.' : 'Nothing on record yet.'}</p>
+                ),
               5,
+              mine && name && typeof pin === 'object' && overall === 'done' ? (
+                <button type="button" className="btn btn-text cv-section-act cv-screen" onClick={choose} disabled={saveStep !== null}>
+                  <Icon name="tune" />
+                  Choose what’s shown
+                </button>
+              ) : null,
             )}
             {section('activity', 'Activity', parts.history, () =>
               history?.made ? (
@@ -455,6 +476,19 @@ export function CvSheet({ address, viewer, asking, onSignIn, hidden, onHide }: P
           owns={ownsOf(cv)}
           onChange={setPin}
           onClose={() => setPinOpen(false)}
+        />
+      ) : null}
+      {choosing ? (
+        <ExperienceDialog
+          name={name}
+          address={address}
+          facts={cv}
+          pin={pinned}
+          copy={fresh ? snapshotOf(fresh) : (pinned?.saved ?? null)}
+          owns={ownsOf(cv)}
+          reading={refreshing ? read.progress.readTx : null}
+          onChange={setPin}
+          onClose={() => setChoosing(false)}
         />
       ) : null}
       <p className="visually-hidden" role="status">

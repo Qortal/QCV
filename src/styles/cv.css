@@ -520,6 +520,18 @@ button.cv-photo:hover .cv-photo-img {
   height: 1px;
   background: var(--qp-divider);
 }
+/* On the title's line, at its end */
+.cv-section {
+  position: relative;
+}
+.cv-section-act {
+  position: absolute;
+  top: -13px;
+  right: -8px;
+  padding-inline: 12px;
+  background: var(--qp-paper);
+  font-size: 13px;
+}
 .cv-wait {
   display: flex;
   flex-direction: column;
@@ -648,23 +660,56 @@ button.cv-photo:hover .cv-photo-img {
 }
 
 /* Experience */
+/* As wide as the column it is in, whatever the screen: a PDF's is narrow. */
+.cv-times {
+  container-type: inline-size;
+}
+.cv-tl-year {
+  margin: 18px 0 4px;
+  font-size: 15px;
+  font-weight: 750;
+}
 .cv-timeline {
-  position: relative;
+  display: grid;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.cv-timeline::before {
+/* The line, from each mark to the next */
+.cv-tl-item::before,
+.cv-tl-item::after {
   content: '';
   position: absolute;
-  top: 24px;
-  bottom: 24px;
   left: 16px;
   width: 2px;
-  border-radius: 1px;
   background: color-mix(in srgb, var(--qp-text) 16%, transparent);
 }
+.cv-tl-item::before {
+  top: 0;
+  bottom: 50%;
+}
+.cv-tl-item::after {
+  top: 50%;
+  bottom: 0;
+}
+.cv-tl-item:first-child::before,
+.cv-tl-item:last-child::after {
+  display: none;
+}
+@container (min-width: 440px) {
+  .cv-timeline:has(> :nth-child(4)) {
+    grid-template-rows: repeat(var(--cv-rows), auto);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: column;
+    column-gap: 24px;
+  }
+  .cv-timeline:has(> :nth-child(4)) > .is-foot::after,
+  .cv-timeline:has(> :nth-child(4)) > .is-top::before {
+    display: none;
+  }
+}
 .cv-tl-item {
+  position: relative;
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr);
   align-items: center;
@@ -674,6 +719,7 @@ button.cv-photo:hover .cv-photo-img {
 }
 .cv-tl-mark {
   position: relative;
+  z-index: 1;
   display: grid;
   width: 34px;
   height: 34px;
@@ -707,6 +753,12 @@ button.cv-photo:hover .cv-photo-img {
 .cv-tl-what span {
   color: var(--qp-text-secondary);
   font-size: 13px;
+}
+
+.cv-tl-what .cv-tl-note {
+  margin-top: 2px;
+  color: var(--qp-text);
+  overflow-wrap: anywhere;
 }
 
 /* Activity: one column for each period */
