@@ -3,7 +3,7 @@ import type { Family } from '../lib/cv/families';
 import type { Asset } from '../lib/cv/holdings';
 import type { Cv } from '../lib/cv/load';
 import type { OwnedName } from '../lib/cv/owned';
-import type { Step, StepMark } from '../lib/cv/experience';
+import { byYear, type Step, type StepMark } from '../lib/cv/experience';
 import type { Group, Skill } from '../lib/cv/profile';
 import type { AppWork, Site } from '../lib/cv/work';
 import { cx } from '../lib/cx';
@@ -74,61 +74,10 @@ export function StepSign({ mark }: { mark: StepMark }) {
 /** "Q-App" stays on one line: a word joiner after each hyphen inside a word. */
 const unbroken = (text: string) => text.replace(/-(?=\S)/g, '-\u2060');
 
-function Steps({ steps, from = 0 }: { steps: readonly Step[]; from?: number }) {
-  return (
-    <ol className="cv-timeline">
-      {steps.map((s, i) => (
-        <li key={s.key} className="cv-tl-item" style={{ '--cv-j': Math.min(from + i, 15) } as CSSProperties}>
-          <StepSign mark={s.mark} />
-          <span className="cv-tl-what">
-            <strong>{unbroken(s.title)}</strong>
-            <span>
-              <time dateTime={new Date(s.at).toISOString()} title={formatDate(s.at)}>
-                {s.exact ? formatMoment(s.at, true) : formatMonth(s.at)}
-              </time>
-              {s.detail ? ` · ${s.detail}` : ''}
-            </span>
-            {s.note ? <span className="cv-tl-note">{`“${s.note}”`}</span> : null}
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-const yearOf = (at: number) => new Date(at).getFullYear();
-
-/** "2026", or "2024 – 2026". */
-function yearsOf(steps: readonly Step[]): string {
-  const [newest, oldest] = [steps[0], steps[steps.length - 1]].map((s) => (s ? yearOf(s.at) : 0));
-  return newest === oldest ? `${newest}` : `${oldest} – ${newest}`;
-}
-
-/** Fewer steps than this are one list. */
-const TWO_ENDS = 4;
-
-/** The two ends of the timeline, beside each other where there is room: the recent half and the beginning. */
-function Ends({ steps }: { steps: readonly Step[] }) {
-  if (steps.length < TWO_ENDS) return <Steps steps={steps} />;
-  const half = Math.ceil(steps.length / 2);
-  return (
-    <div className="cv-ends" style={{ '--cv-rows': half } as CSSProperties}>
-      {[steps.slice(0, half), steps.slice(half)].map((end, i) => (
-        <div key={i} className="cv-end">
-          <h3 className="cv-end-title">
-            {i ? 'The beginning' : 'Recent'} <span>{yearsOf(end)}</span>
-          </h3>
-          <Steps steps={end} from={i * half} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /**
- * The experience, newest first. `all`: the same with everything else in it.
- * On request its two ends join: one line with the years on it, and the steps
- * on either side in turn.
+ * The experience, newest first: one line with the years on it, and the steps
+ * on either side of it in turn. Where that is too narrow, they are all on one
+ * side. `all`: the same with everything else in it, on request.
  */
 export function Timeline({ steps, all }: { steps: readonly Step[]; all: readonly Step[] }) {
   const [open, setOpen] = useState(false);
@@ -141,18 +90,34 @@ export function Timeline({ steps, all }: { steps: readonly Step[]; all: readonly
   };
   return (
     <div className="cv-times" ref={ref}>
-      {open && rest > 0 ? (
-        <div className="cv-joined">
-          {[...new Set(all.map((s) => yearOf(s.at)))].map((year) => (
-            <Fragment key={year}>
-              <h3 className="cv-tl-year">{year}</h3>
-              <Steps steps={all.filter((s) => yearOf(s.at) === year)} />
-            </Fragment>
-          ))}
-        </div>
-      ) : (
-        <Ends steps={steps} />
-      )}
+      <div className="cv-timeline">
+        {byYear(open ? all : steps).map(({ year, items }) => (
+          <Fragment key={year}>
+            <h3 className="cv-tl-year">{year}</h3>
+            <ol>
+              {items.map(({ step: s, i, left }, k) => (
+                <li
+                  key={s.key}
+                  className={cx('cv-tl-item', left && 'is-left', k % 2 === 1 && 'is-lower')}
+                  style={{ '--cv-j': Math.min(i, 15), '--cv-row': Math.floor(k / 2) + 1 } as CSSProperties}
+                >
+                  <StepSign mark={s.mark} />
+                  <span className="cv-tl-what">
+                    <strong>{unbroken(s.title)}</strong>
+                    <span>
+                      <time dateTime={new Date(s.at).toISOString()} title={formatDate(s.at)}>
+                        {s.exact ? formatMoment(s.at, true) : formatMonth(s.at)}
+                      </time>
+                      {s.detail ? ` · ${s.detail}` : ''}
+                    </span>
+                    {s.note ? <span className="cv-tl-note">{`“${s.note}”`}</span> : null}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </Fragment>
+        ))}
+      </div>
       {rest > 0 ? (
         <button type="button" className="btn btn-text cv-show" aria-expanded={open} onClick={toggle}>
           {open ? 'Show fewer' : `Show ${rest} more`}
