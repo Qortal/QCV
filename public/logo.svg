@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="QCV">
-  <rect width="64" height="64" rx="14" fill="#2a56a5"/>
-  <path d="M18 12h20l10 10v30a2 2 0 0 1-2 2H18a2 2 0 0 1-2-2V14a2 2 0 0 1 2-2Z" fill="#f6f2ea"/>
-  <path d="M38 12v8a2 2 0 0 0 2 2h8Z" fill="#84aff0"/>
-  <circle cx="26" cy="26" r="5" fill="#2a56a5"/>
-  <path d="M22 38h20M22 44h20M22 50h12" stroke="#2a56a5" stroke-width="2.6" stroke-linecap="round"/>
-</svg>
