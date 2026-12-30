@@ -74,6 +74,27 @@ it('has the rest for a reader who asks, but the names, which have their own list
   expect(more).toEqual(['Published the Q-App Q-3', 'Published the Q-App Q-2', 'Created the Q-Asset ADA', 'Started the group Small', 'First post on Torq']);
 });
 
+it('shows everything when that is little, with nothing left to ask for', () => {
+  const work = facts().work!;
+  // 9 steps besides the sites: 3 milestones, 3 groups, an asset, and the first in 2 apps.
+  const withSites = (n: number, over: Partial<ExperienceFacts> = {}) =>
+    experienceOf(facts({ work: { ...work, sites: work.sites.slice(0, n) }, ...over }), null);
+  const little = withSites(3);
+  expect(little.steps).toHaveLength(12);
+  expect(little.all).toEqual(little.steps);
+  expect(little.steps.map((s) => s.title)).toEqual(expect.arrayContaining(['Created the Q-Asset ADA', 'Started the group Small', 'First post on Torq']));
+  // Its other names stay in their own list, and don't count.
+  expect(little.steps.some((s) => s.kind === 'name')).toBe(false);
+  const more = withSites(4);
+  expect([more.steps.length, more.all.length]).toEqual([10, 13]);
+});
+
+it('leaves what an owner chose as it is, however little there is', () => {
+  const { steps, all } = experienceOf(facts({ work: null }), [{ key: 'first', note: '' }]);
+  expect(steps.map((s) => s.key)).toEqual(['first']);
+  expect(all).toHaveLength(7);
+});
+
 it('gives the first name with its exact time, and the primary one too when it is another', () => {
   const named = (name: string) =>
     experienceOf(facts({ name }), null)

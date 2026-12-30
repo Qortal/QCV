@@ -171,9 +171,16 @@ export function everyStep(f: ExperienceFacts): Step[] {
 /** The newest sites a CV shows by itself, besides the very first one. */
 const NEWEST_SITES = 3;
 const BIGGEST_GROUPS = 2;
+/** An account with no more steps than this shows them all: it is the most the choice below comes to. */
+const FEW = 12;
 
-/** What a CV shows by itself: the milestones, the first site and the newest, the biggest groups, and the first piece of work. */
+/**
+ * What a CV shows by itself: the milestones, the first site and the newest, the biggest groups, and the first piece of
+ * work. All there is when that is little (but the other names, which have a list of their own).
+ */
 export function automatic(f: ExperienceFacts, steps: readonly Step[]): ReadonlySet<string> {
+  const little = steps.filter((s) => s.kind !== 'name' || s.key === nameKey(f.name));
+  if (little.length <= FEW) return new Set(little.map((s) => s.key));
   const of = (kind: StepKind) => steps.filter((s) => s.kind === kind);
   const sites = of('site');
   const groups = new Set(of('group').map((s) => s.key));
