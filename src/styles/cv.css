@@ -752,7 +752,7 @@ button.cv-photo:hover .cv-photo-img {
 /* Work on QDN */
 .cv-work {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
   gap: 10px;
   margin: 0;
   padding: 0;
