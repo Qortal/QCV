@@ -1,22 +1,36 @@
 /**
- * QCV looks like Hub and follows its light or dark mode. index.html sets the
- * mode before the first paint; this follows Hub when it changes.
+ * Dark or light, as the person chose it here: dark until they do. index.html
+ * sets it before the first paint, from the same key.
  */
-const KEY = 'qcv-hub-mode';
+import { useSyncExternalStore } from 'react';
 
-export function followHubTheme(): void {
-  window.addEventListener('message', (event: MessageEvent<unknown>) => {
-    const data = event.data as { action?: unknown; theme?: unknown } | null;
-    if (!data || typeof data !== 'object' || data.action !== 'THEME_CHANGED') return;
-    if (data.theme !== 'light' && data.theme !== 'dark') return;
-    const root = document.documentElement;
-    root.setAttribute('data-theme', data.theme);
-    root.style.colorScheme = data.theme;
-    root.style.backgroundColor = '';
-    try {
-      localStorage.setItem(KEY, data.theme);
-    } catch {
-      // A private window: the mode still applies to this page.
-    }
-  });
+export type Theme = 'dark' | 'light';
+
+const KEY = 'qcv-theme';
+const listeners = new Set<() => void>();
+
+export function currentTheme(): Theme {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
+export function setTheme(theme: Theme): void {
+  const root = document.documentElement;
+  root.setAttribute('data-theme', theme);
+  root.style.colorScheme = theme;
+  root.style.backgroundColor = '';
+  try {
+    localStorage.setItem(KEY, theme);
+  } catch {
+    // A private window: it still applies to this visit.
+  }
+  listeners.forEach((fn) => fn());
+}
+
+function subscribe(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export function useTheme(): Theme {
+  return useSyncExternalStore(subscribe, currentTheme);
 }

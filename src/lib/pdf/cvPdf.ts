@@ -1,11 +1,12 @@
-import { NO_AVATAR } from '../avatars';
 import { formatDate } from '../format';
+import { NOTHING } from '../images';
+import { currentTheme } from '../theme';
 import { A4_PT, buildPdf, type PdfPage, type PdfTextRun } from './pdfWriter';
 
 /**
  * Makes the PDF of a CV.
  *
- * The CV's page is copied into a hidden frame with the light theme (the app's
+ * The CV's page is copied into a hidden frame with the theme in use (the app's
  * own styles, laid out A4 wide, nothing moving) and without what only works on
  * screen. That copy is drawn to a canvas through an SVG picture, so the browser
  * renders it as it lays it out (Inter embedded), then cut into A4 pages: the
@@ -32,6 +33,7 @@ const INTER_DESCENT = 0.2415;
 const LEAVE_OUT = [
   '.cv-actions',
   '.cv-contact button',
+  '.link-card > .icon',
   '.cv-ink',
   '.cv-failed',
   '.cv-show',
@@ -46,13 +48,13 @@ const KEEP_WHOLE = [
   'img',
   '.cv-photo',
   '.cv-section-title',
-  '.cv-tenure',
   '.cv-tl-item',
   '.cv-work > li',
-  '.cv-peers > li',
   '.cv-skill',
-  '.cv-details > *',
-  '.cv-groups > li',
+  '.cv-links > li',
+  '.cv-pictures',
+  '.cv-group',
+  '.web',
   '.chart',
 ].join(', ');
 
@@ -63,6 +65,8 @@ export type CvPdfMeta = {
   /** The account's name (or short address), for the title, the footer and the file name. */
   label: string;
   address: string;
+  /** When the saved copy on show was read; null for a CV read just now. */
+  savedAt?: number | null;
   now?: Date;
 };
 
@@ -74,13 +78,17 @@ export async function makeCvPdf(paper: HTMLElement, meta: CvPdfMeta): Promise<Bl
     frame.doc.body.appendChild(copy);
     await settle(copy, frame.doc);
     const layout = measure(copy, frame.win);
-    const canvas = await drawCopy(copy, frame.win, layout.height);
-    const plan = planPages(layout);
-    const day = formatDate((meta.now ?? new Date()).getTime());
+        const plan = planPages(layout);
+    const day = meta.savedAt ? `saved ${formatDate(meta.savedAt)}` : formatDate((meta.now ?? new Date()).getTime());
+    const colors = {
+      page: frame.win.getComputedStyle(copy).backgroundColor,
+      footer: frame.win.getComputedStyle(frame.doc.documentElement).getPropertyValue('--qp-text-secondary').trim(),
+    };
     const label = meta.label.length > 60 ? `${meta.label.slice(0, 59)}…` : meta.label;
+    const canvas = await drawCopy(copy, frame.win, layout.height, colors.page);
     // The footer is drawn here, not in the frame: a canvas doesn't wait for a font.
     await within(document.fonts.load('500 20px Inter'), 5_000);
-    const pages = await pagePictures(canvas, layout, plan, (i, n) => ({
+    const pages = await pagePictures(canvas, layout, plan, colors, (i, n) => ({
       left: `${label} · from public Qortal data · ${day}`,
       right: `${i + 1} / ${n}`,
     }));
@@ -108,7 +116,7 @@ export function cvPdfFilename(label: string): string {
 
 type PrintFrame = { doc: Document; win: Window; remove: () => void };
 
-/** A same-origin frame, wide enough that no narrow-screen rule applies, with the app's styles and the light theme. */
+/** A same-origin frame, wide enough that no narrow-screen rule applies, with the app's styles and the theme in use. */
 async function openPrintFrame(): Promise<PrintFrame> {
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
@@ -129,12 +137,9 @@ async function openPrintFrame(): Promise<PrintFrame> {
 
   const root = doc.documentElement;
   root.setAttribute('data-ui-theme', 'hub30');
-  root.setAttribute('data-theme', 'light');
-  root.setAttribute('data-motion', 'reduce');
-  root.style.colorScheme = 'light';
-  root.style.background = '#fff';
+  root.setAttribute('data-theme', currentTheme());
+  root.style.colorScheme = currentTheme();
   doc.body.style.margin = '0';
-  doc.body.style.background = '#fff';
 
   const base = document.querySelector('base');
   if (base) {
@@ -369,7 +374,7 @@ function safeCut(start: number, limit: number, whole: readonly Span[]): number {
 // The picture
 
 /** The copy drawn at SCALE: its computed styles written onto a clone, shown as an SVG picture. */
-async function drawCopy(copy: HTMLElement, win: Window, height: number): Promise<HTMLCanvasElement> {
+async function drawCopy(copy: HTMLElement, win: Window, height: number, page: string): Promise<HTMLCanvasElement> {
   const target = copy.cloneNode(true) as HTMLElement;
   const pseudo: string[] = [];
   const withUrls: Element[] = [];
@@ -406,8 +411,8 @@ async function drawCopy(copy: HTMLElement, win: Window, height: number): Promise
       for (const attr of ['srcset', 'sizes', 'loading', 'decoding']) img.removeAttribute(attr);
       img.setAttribute('alt', '');
       if (!src || src.startsWith('data:')) return;
-      // An avatar the node doesn't have shows the placeholder, as on the screen.
-      const missing = from?.closest('.cv-photo, .cv-peer') ? NO_AVATAR : TRANSPARENT_PIXEL;
+      // A picture the node doesn't have shows its stand-in, as on the screen.
+      const missing = from?.dataset.stand ?? NOTHING;
       img.setAttribute('src', await dataUrl(src).catch(() => missing));
     }),
   );
@@ -424,7 +429,7 @@ async function drawCopy(copy: HTMLElement, win: Window, height: number): Promise
   const svg =
     `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
     `<foreignObject x="0" y="0" width="${width}" height="${height}">` +
-    `<div xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;width:${width}px;height:${height}px;overflow:hidden;background:#fff">` +
+    `<div xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;width:${width}px;height:${height}px;overflow:hidden;background:${page}">` +
     `<style>${css}</style>${body}</div></foreignObject></svg>`;
 
   // A data: URL, not a blob: one: Chrome won't let a canvas give up a foreignObject picture from a blob: URL.
@@ -442,7 +447,7 @@ async function drawCopy(copy: HTMLElement, win: Window, height: number): Promise
   canvas.height = Math.round(height * SCALE);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Could not draw the PDF.');
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = page;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
   return canvas;
@@ -509,8 +514,6 @@ function keepLines(from: Element, to: Element, cs: CSSStyleDeclaration): string 
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const TRANSPARENT_PIXEL =
-  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 /** Every computed property but the custom ones (their values are already resolved in the rest). */
 function declarations(cs: CSSStyleDeclaration): string {
@@ -533,7 +536,7 @@ async function inlineUrls(css: string): Promise<string> {
   for (const url of found) {
     let data = urlData.get(url);
     if (!data) {
-      data = dataUrl(url).catch(() => TRANSPARENT_PIXEL);
+      data = dataUrl(url).catch(() => NOTHING);
       urlData.set(url, data);
     }
     out = out.split(`url("${url}")`).join(`url("${await data}")`);
@@ -600,6 +603,7 @@ async function pagePictures(
   canvas: HTMLCanvasElement,
   layout: Layout,
   plan: readonly PagePlan[],
+  colors: { page: string; footer: string },
   footer: (index: number, count: number) => { left: string; right: string },
 ): Promise<PdfPage[]> {
   const width = Math.round(PAGE_W * SCALE);
@@ -615,7 +619,7 @@ async function pagePictures(
     page.height = height;
     const ctx = page.getContext('2d');
     if (!ctx) throw new Error('Could not draw the PDF.');
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = colors.page;
     ctx.fillRect(0, 0, width, height);
     if (i === 0 && layout.colsTop > 0) {
       const sh = Math.min(px(layout.colsTop), canvas.height);
@@ -665,7 +669,7 @@ async function pagePictures(
     const size = 10;
     const baseline = PAGE_H - 24;
     ctx.font = `500 ${size * SCALE}px Inter, system-ui, sans-serif`;
-    ctx.fillStyle = '#6b7280';
+    ctx.fillStyle = colors.footer;
     ctx.textBaseline = 'alphabetic';
     const leftWidth = ctx.measureText(words.left).width / SCALE;
     const rightWidth = ctx.measureText(words.right).width / SCALE;

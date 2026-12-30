@@ -13,6 +13,7 @@ const history = (over: Partial<History> = {}): History => ({
   lastActive: at(2026, 6),
   oldest: at(2024, 3),
   peers: [],
+  peerTotals: { in: 0, out: 0, both: 0 },
   names: [{ name: 'ada', at: at(2024, 3, 2), how: 'registered' }],
   groupsStarted: [{ name: 'Readers', at: at(2025, 1) }],
   minterAdminAt: null,
@@ -26,12 +27,13 @@ const facts = (over: Partial<CvFacts> = {}): CvFacts => ({
   history: history(),
   capped: false,
   groups: [
-    { id: 5, name: 'Readers', members: 12, owner: true, admin: true },
-    { id: 694, name: 'MINTER', members: 600, owner: false, admin: false },
+    { id: 5, name: 'Readers', members: 12, ownerName: 'ada', owner: true, admin: true },
+    { id: 694, name: 'MINTER', members: 600, ownerName: '', owner: false, admin: false },
   ],
   work: {
     sites: [{ kind: 'Q-App', name: 'Q-Ada', since: at(2025, 2) }],
-    apps: [{ app: 'Q-Tube', on: 'Q-Tube', logo: 'Q-Tube', one: 'video', many: 'videos', count: 14, since: at(2024, 6), latest: at(2026, 1) }],
+    apps: [{ app: 'Q-Tube', on: 'Q-Tube', logo: 'Q-Tube', one: 'video', many: 'videos', count: 14, since: at(2024, 6), latest: at(2026, 1), name: 'ada' }],
+    total: 15,
   },
   ...over,
 });
@@ -53,7 +55,7 @@ describe('profileOf', () => {
     const quiet = facts({
       name: '',
       groups: [],
-      work: { sites: [], apps: [] },
+      work: { sites: [], apps: [], total: 0 },
       standing: { level: 0, blocksMinted: 0, minter: false, minterAdmin: false, joinedMinterAt: null },
       history: history({ made: 1, activeDays: 1 }),
     });

@@ -1,9 +1,15 @@
 /**
- * Pinned CVs. An account pins its own by publishing one small JSON resource
- * under its primary name, with what it wrote about itself. Unpinning publishes
- * over it. Anyone can read them; only the name's owner can write theirs.
+ * Pinned CVs. An account pins its own by publishing one JSON resource under
+ * its primary name: what it wrote about itself, its links, which pictures it
+ * added (each an IMAGE resource of its own), and a saved copy of the CV so
+ * that it opens without reading everything again. Unpinning publishes over it.
+ * Anyone can read them; only the name's owner can write theirs.
  */
-import { publishJson } from './hub';
+import { packSnapshot, parseSnapshot, SITES_MAX, type SavedCopy, type Snapshot } from './cv/snapshot';
+import { jsonBase64, publish as publishAll, type Publish } from './hub';
+import { PICTURE_SERVICE, pictureIdentifier, pictureOf, showOwnCopy } from './images';
+import { cleanLinks, type CvLink } from './links';
+import { cleanPictures, type CvPicture } from './pictures';
 import { primaryName } from './names';
 import { getJson, getList, mapSome } from './node';
 
@@ -12,17 +18,39 @@ export const PIN_IDENTIFIER = 'qcv-cv';
 const PIN_SCHEMA = 'qcv-pinned-cv-v1';
 
 export const ABOUT_MAX = 1_000;
+/** A node refuses JSON over 25,600 bytes. */
+const RECORD_MAX = 25_000;
 
 export type Pin = {
   address: string;
   /** What the account wrote about itself: plain text, '' when nothing. */
   about: string;
+  links: CvLink[];
+  pictures: CvPicture[];
+  /** The CV as it was when its owner last saved it; null for a pin without one. */
+  saved: Snapshot | null;
   pinnedAt: number;
   updatedAt: number;
 };
 
-/** A record as published: a pin, or the mark that one was taken down. */
-type PinRecord = Pin & { schema: string; removed?: boolean };
+/** What its owner writes and chooses. */
+export type PinContent = Pick<Pin, 'about' | 'links' | 'pictures' | 'saved'>;
+
+/** A pin as read, or the mark that one was taken down. */
+type PinRecord = Pin & { removed?: boolean };
+
+/** A record as published. */
+type Published = {
+  schema: typeof PIN_SCHEMA;
+  address: string;
+  about: string;
+  links?: CvLink[];
+  pictures?: CvPicture[];
+  snapshot?: SavedCopy;
+  pinnedAt: number;
+  updatedAt: number;
+  removed?: true;
+};
 
 export type PinnedCv = Pin & { name: string };
 
@@ -39,13 +67,15 @@ export function cleanAbout(text: string): string {
 
 /** Reads a published record; null for anything else. */
 export function parseRecord(body: unknown): PinRecord | null {
-  const r = body as Partial<Record<keyof PinRecord, unknown>> | null;
+  const r = body as Partial<Record<keyof Published, unknown>> | null;
   if (!r || typeof r !== 'object' || r.schema !== PIN_SCHEMA || typeof r.address !== 'string') return null;
   const time = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
   return {
-    schema: PIN_SCHEMA,
     address: r.address,
     about: typeof r.about === 'string' ? cleanAbout(r.about) : '',
+    links: cleanLinks(r.links),
+    pictures: cleanPictures(r.pictures),
+    saved: parseSnapshot(r.snapshot),
     pinnedAt: time(r.pinnedAt),
     updatedAt: time(r.updatedAt),
     removed: r.removed === true,
@@ -99,7 +129,16 @@ export async function readPin(address: string, signal?: AbortSignal): Promise<Pi
 }
 
 function pinOf(name: string, r: PinRecord): PinnedCv {
-  return { name, address: r.address, about: r.about, pinnedAt: r.pinnedAt || r.updatedAt, updatedAt: r.updatedAt };
+  return {
+    name,
+    address: r.address,
+    about: r.about,
+    links: r.links,
+    pictures: r.pictures,
+    saved: r.saved,
+    pinnedAt: r.pinnedAt || r.updatedAt,
+    updatedAt: r.updatedAt,
+  };
 }
 
 const PAGE = 100;
@@ -145,14 +184,19 @@ export async function readPins(signal?: AbortSignal): Promise<PinList> {
   return { pins: found.filter((p) => p !== null).sort((a, b) => b.pinnedAt - a.pinnedAt), unread };
 }
 
-async function publish(name: string, record: PinRecord): Promise<void> {
-  await publishJson({
-    name,
-    identifier: PIN_IDENTIFIER,
-    title: record.removed ? 'CV unpinned' : `${name} · CV`,
-    description: record.about.replace(/\s+/g, ' ').slice(0, 200),
-    data: record,
-  });
+async function publish(name: string, record: Published, pictures: readonly Publish[] = []): Promise<void> {
+  // The pictures first: the record names them.
+  await publishAll([
+    ...pictures,
+    {
+      name,
+      service: 'JSON',
+      identifier: PIN_IDENTIFIER,
+      title: record.removed ? 'CV unpinned' : `${name} · CV`,
+      description: record.about.replace(/\s+/g, ' ').slice(0, 200),
+      data64: jsonBase64(record),
+    },
+  ]);
   try {
     localStorage.setItem(JUST_KEY, JSON.stringify({ name, record }));
   } catch {
@@ -160,18 +204,76 @@ async function publish(name: string, record: PinRecord): Promise<void> {
   }
 }
 
-/** Pins the account's CV, or changes what it says. Asks in Hub. */
-export async function publishPin(name: string, address: string, about: string, before: Pin | null): Promise<PinnedCv> {
-  const now = Date.now();
-  const record: PinRecord = {
+const bytesOf = (record: Published) => new TextEncoder().encode(JSON.stringify(record)).length;
+
+/** The record to publish. Someone with a great many sites has the last of them left out of the saved copy, to fit. */
+export function recordOf(
+  name: string,
+  address: string,
+  content: PinContent,
+  times: Pick<Pin, 'pinnedAt' | 'updatedAt'>,
+  groups: readonly string[] | null,
+): Published {
+  const links = cleanLinks(content.links);
+  const pictures = cleanPictures(content.pictures);
+  const base: Published = {
     schema: PIN_SCHEMA,
     address,
-    about: cleanAbout(about),
-    pinnedAt: before?.pinnedAt || now,
-    updatedAt: now,
+    about: cleanAbout(content.about),
+    ...(links.length ? { links } : {}),
+    ...(pictures.length ? { pictures } : {}),
+    ...times,
   };
-  await publish(name, record);
-  return pinOf(name, record);
+  if (!content.saved) return base;
+  for (const sites of [SITES_MAX, 20, 0]) {
+    const record = { ...base, snapshot: packSnapshot(content.saved, name, groups, sites) };
+    if (bytesOf(record) <= RECORD_MAX) return record;
+  }
+  return base;
+}
+
+/** A picture to publish with the pin: its slot, and the picture as a data URL. */
+export type NewPicture = { slot: number; dataUrl: string };
+
+/**
+ * Pins the account's CV, or changes what is on it. Asks in Hub, once for all
+ * of it. `groups`: the names of the groups it owns, when they were just read.
+ */
+export async function publishPin(
+  name: string,
+  address: string,
+  content: PinContent,
+  before: Pin | null,
+  added: readonly NewPicture[] = [],
+  groups: readonly string[] | null = null,
+): Promise<PinnedCv> {
+  const now = Date.now();
+  const pictures = content.pictures.map((p) => (added.some((a) => a.slot === p.slot) ? { ...p, at: now } : p));
+  const record = recordOf(
+    name,
+    address,
+    { ...content, pictures },
+    { pinnedAt: before?.pinnedAt || now, updatedAt: now },
+    groups,
+  );
+  await publish(
+    name,
+    record,
+    added.map(({ slot, dataUrl }) => {
+      const type = /^data:image\/(\w+)/.exec(dataUrl)?.[1] ?? 'webp';
+      return {
+        name,
+        service: PICTURE_SERVICE,
+        identifier: pictureIdentifier(slot),
+        title: `${name} · CV picture ${slot}`,
+        description: pictures.find((p) => p.slot === slot)?.text ?? '',
+        data64: dataUrl.slice(dataUrl.indexOf(',') + 1),
+        filename: `${pictureIdentifier(slot)}.${type}`,
+      };
+    }),
+  );
+  for (const { slot, dataUrl } of added) showOwnCopy(pictureOf(name, slot, now), dataUrl);
+  return pinOf(name, parseRecord(record)!);
 }
 
 /** Takes the account's CV off the list. Asks in Hub. */

@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import type { Peer } from './history';
+import { webOf } from './web';
+
+const peers = (n: number, received: number, sent: number, tag: string): Peer[] =>
+  Array.from({ length: n }, (_, i) => ({
+    address: `${tag}${i}`,
+    count: (received + sent) * (n - i),
+    received: received * (n - i),
+    sent: sent * (n - i),
+  }));
+const web = (list: Peer[]) => webOf({ peers: list, peerTotals: { in: 0, out: 0, both: 0 } });
+
+describe('webOf', () => {
+  it('puts who paid it on the left, who it paid on the right, and both ways below', () => {
+    const { nodes, middle } = web([...peers(3, 1, 0, 'in'), ...peers(3, 0, 1, 'out'), ...peers(3, 2, 1, 'both')]);
+    expect(nodes.filter((n) => n.side === 'in').every((n) => n.x < 0)).toBe(true);
+    expect(nodes.filter((n) => n.side === 'out').every((n) => n.x > 0)).toBe(true);
+    expect(nodes.filter((n) => n.side === 'both').every((n) => n.y > middle + 80)).toBe(true);
+  });
+
+  it.each([
+    [1, 0, 0],
+    [0, 0, 1],
+    [5, 1, 0],
+    [2, 5, 4],
+    [30, 30, 30],
+  ])('keeps everyone apart, inside, and clear of the middle (%i, %i, %i)', (a, b, c) => {
+    const { nodes, height, middle } = web([...peers(a, 1, 0, 'in'), ...peers(b, 0, 1, 'out'), ...peers(c, 1, 1, 'both')]);
+    // As narrow as the PDF's column: 456 px, with 122 px a side for the names.
+    const at = nodes.map((n) => ({ ...n, px: n.side === 'both' ? n.x * 456 : 228 + n.x * (228 - 122) }));
+    for (const n of at) {
+      expect(n.y - n.size / 2).toBeGreaterThanOrEqual(0);
+      expect(n.y + n.size / 2).toBeLessThanOrEqual(height);
+      expect(Math.hypot(n.px - 228, n.y - middle)).toBeGreaterThan(46 + n.size / 2);
+      for (const m of at) if (m !== n) expect(Math.hypot(n.px - m.px, n.y - m.y)).toBeGreaterThanOrEqual((n.size + m.size) / 2 - 3);
+    }
+    expect(nodes.length).toBe(Math.min(a, 5) + Math.min(b, 5) + Math.min(c, 4));
+  });
+});

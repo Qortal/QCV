@@ -16,19 +16,12 @@
       })();
     </script>
     <script>
-      /* Hub's light or dark, before the first paint. src/lib/theme.ts reads it the same way. */
+      /* Dark, or light when it was chosen here, before the first paint. src/lib/theme.ts keeps it. */
       (function () {
-        var KEY = 'qcv-hub-mode';
-        function mode(value) {
-          return value === 'light' || value === 'dark' ? value : null;
-        }
-        var fromUrl = mode((/[?&]theme=(\w+)/.exec(location.search) || [])[1]);
-        var kept = null;
+        var theme = 'dark';
         try {
-          kept = mode(localStorage.getItem(KEY));
-          if (fromUrl) localStorage.setItem(KEY, fromUrl);
+          if (localStorage.getItem('qcv-theme') === 'light') theme = 'light';
         } catch (e) {}
-        var theme = fromUrl || kept || mode(window._qdnTheme) || 'dark';
         var root = document.documentElement;
         root.setAttribute('data-theme', theme);
         root.style.colorScheme = theme;

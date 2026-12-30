@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { CvPage } from './components/CvPage';
 import { Home } from './components/Home';
 import { Icon } from './components/Icon';
-import { PinnedPage } from './components/PinnedPage';
+import { PinnedPage, type PinFilter } from './components/PinnedPage';
 import { SearchBox } from './components/SearchBox';
 import type { SectionId } from './components/sections';
 import { useToast } from './components/toastContext';
@@ -10,6 +10,7 @@ import { cx } from './lib/cx';
 import { askUserAddress, canAskHub, errorText, isDecline } from './lib/hub';
 import { readViewer, type Viewer } from './lib/minters';
 import { hrefOf, navigate, useRoute, type Route } from './lib/router';
+import { setTheme, useTheme } from './lib/theme';
 
 const NONE: ReadonlySet<SectionId> = new Set();
 
@@ -20,6 +21,9 @@ export function App() {
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [asking, setAsking] = useState(false);
   const [hidden, setHidden] = useState(NONE);
+  const [filter, setFilter] = useState<PinFilter>('all');
+  const theme = useTheme();
+  const other = theme === 'dark' ? 'light' : 'dark';
   const mainRef = useRef<HTMLElement>(null);
   const where = route.page === 'cv' ? route.who : route.page === 'pinned' ? '/pinned' : '';
   const lastWhere = useRef(where);
@@ -89,12 +93,28 @@ export function App() {
             ) : null}
           </>
         ) : null}
+        <button
+          type="button"
+          className="icon-btn top-theme"
+          aria-label={`Use the ${other} theme`}
+          title={`Use the ${other} theme`}
+          onClick={() => setTheme(other)}
+        >
+          <Icon name={other === 'light' ? 'sun' : 'moon'} />
+        </button>
       </header>
       <main className="page" ref={mainRef} tabIndex={-1}>
         {route.page === 'cv' ? (
           <CvPage key={where} who={where} viewer={viewer} hidden={hidden} onHide={setHidden} />
         ) : route.page === 'pinned' ? (
-          <PinnedPage viewer={viewer} asking={asking} onSignIn={() => void signIn()} onMine={() => void openMine()} />
+          <PinnedPage
+            viewer={viewer}
+            asking={asking}
+            filter={filter}
+            onFilter={setFilter}
+            onSignIn={() => void signIn()}
+            onMine={() => void openMine()}
+          />
         ) : (
           <Home onMine={() => void openMine()} asking={asking} />
         )}

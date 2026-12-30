@@ -12,6 +12,8 @@ export type Group = {
   id: number;
   name: string;
   members: number;
+  /** The owner's primary name, which publishes the group's avatar; '' when it has none. */
+  ownerName: string;
   /** The account owns it. */
   owner: boolean;
   admin: boolean;
@@ -140,7 +142,20 @@ export function profileOf(f: CvFacts, now = Date.now()): string {
   return out.filter(Boolean).join(' ');
 }
 
-export type Step = { key: string; at: number; title: string; detail?: string; tone: 'primary' | 'success' | 'default' };
+/** What stands beside a step: a sign, or the avatar of an app, a website or a group. */
+export type StepMark =
+  | { icon: 'shield' | 'bolt' | 'badge' | 'flag' | 'upload' }
+  | { avatar: string }
+  | { group: Pick<Group, 'id' | 'name' | 'ownerName'> };
+
+export type Step = {
+  key: string;
+  at: number;
+  title: string;
+  detail?: string;
+  tone: 'primary' | 'success' | 'default';
+  mark: StepMark;
+};
 
 const NAME_WORDS = { registered: 'Registered', renamed: 'Took', bought: 'Bought' } as const;
 
@@ -152,21 +167,38 @@ export function experienceOf(f: CvFacts): Step[] {
   };
   const h = f.history;
   if (f.standing?.minterAdmin && h?.minterAdminAt) {
-    add({ key: 'admin', at: h.minterAdminAt, title: 'Became a Minter Admin', tone: 'primary' });
+    add({ key: 'admin', at: h.minterAdminAt, title: 'Became a Minter Admin', tone: 'primary', mark: { icon: 'shield' } });
   }
   if (f.standing?.joinedMinterAt) {
-    add({ key: 'minter', at: f.standing.joinedMinterAt, title: 'Joined the MINTER group', tone: 'success' });
+    add({ key: 'minter', at: f.standing.joinedMinterAt, title: 'Joined the MINTER group', tone: 'success', mark: { icon: 'bolt' } });
   }
   if (h && f.name) {
     // The last time it got this name: it may have sold it and bought it back.
     const got = h.names.filter((n) => n.name === f.name).sort((a, b) => b.at - a.at)[0];
-    if (got) add({ key: 'name', at: got.at, title: `${NAME_WORDS[got.how]} the name ${got.name}`, tone: 'default' });
+    if (got) {
+      add({ key: 'name', at: got.at, title: `${NAME_WORDS[got.how]} the name ${got.name}`, tone: 'default', mark: { icon: 'badge' } });
+    }
   }
   for (const site of [...(f.work?.sites ?? [])].sort((a, b) => a.since - b.since).slice(0, 4)) {
-    add({ key: `site-${site.kind}-${site.name}`, at: site.since, title: `Published ${siteWords(site)}`, tone: 'primary' });
+    add({
+      key: `site-${site.kind}-${site.name}`,
+      at: site.since,
+      title: `Published ${siteWords(site)}`,
+      tone: 'primary',
+      mark: { avatar: site.name },
+    });
   }
   const first = [...(f.work?.apps ?? [])].filter((a) => a.since > 0).sort((a, b) => a.since - b.since)[0];
-  if (first) add({ key: 'work', at: first.since, title: `First ${first.one} published`, detail: `On ${first.on}`, tone: 'default' });
+  if (first) {
+    add({
+      key: 'work',
+      at: first.since,
+      title: `First ${first.one} published`,
+      detail: `On ${first.on}`,
+      tone: 'default',
+      mark: first.logo ? { avatar: first.logo } : { icon: 'upload' },
+    });
+  }
   for (const g of ownGroups(f.groups ?? []).slice(0, 2)) {
     const started = h?.groupsStarted.find((x) => x.name === g.name);
     if (started) {
@@ -176,10 +208,11 @@ export function experienceOf(f: CvFacts): Step[] {
         title: `Started the group ${g.name}`,
         detail: plural(g.members, 'member'),
         tone: 'default',
+        mark: { group: g },
       });
     }
   }
-  if (f.firstSeen) add({ key: 'first', at: f.firstSeen, title: 'First seen on Qortal', tone: 'default' });
+  if (f.firstSeen) add({ key: 'first', at: f.firstSeen, title: 'First seen on Qortal', tone: 'default', mark: { icon: 'flag' } });
   return out.sort((a, b) => b.at - a.at);
 }
 

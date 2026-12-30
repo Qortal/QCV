@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { errorText, isDecline, publishJson } from './hub';
+import { errorText, isDecline, publish } from './hub';
+
+const resource = { name: 'ada', service: 'JSON', identifier: 'x', title: '', description: '', data64: 'e30=' };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -20,9 +22,18 @@ it('finds the words in whatever Hub rejects with', () => {
 
 it('treats an error Hub resolves with as a failed publish', async () => {
   vi.stubGlobal('qortalRequest', () => Promise.resolve({ error: 'No name' }));
-  await expect(publishJson({ name: 'ada', identifier: 'x', title: '', description: '', data: {} })).rejects.toEqual({
-    error: 'No name',
-  });
+  await expect(publish([resource])).rejects.toEqual({ error: 'No name' });
+});
+
+it('publishes several things in one request, and says why when some of them failed', async () => {
+  const failed = { message: 'Some failed', error: { unsuccessfulPublishes: [{ reason: 'Not enough QORT', identifier: 'x' }] } };
+  const ask = vi.fn<(r: { action: string }) => Promise<unknown>>(() => Promise.resolve<unknown>([{ signature: 'a' }, { signature: 'b' }]));
+  vi.stubGlobal('qortalRequest', ask);
+  await publish([resource, { ...resource, identifier: 'y' }]);
+  expect(ask.mock.calls.map(([r]) => r.action)).toEqual(['PUBLISH_MULTIPLE_QDN_RESOURCES']);
+  ask.mockResolvedValue(failed);
+  const error: unknown = await publish([resource, resource]).catch((e: unknown) => e);
+  expect(errorText(error)).toBe('Not enough QORT');
 });
 
 it('asks Hub whether it is there, and does not wait for ever', async () => {

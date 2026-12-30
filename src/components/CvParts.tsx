@@ -1,0 +1,223 @@
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import type { Family } from '../lib/cv/families';
+import type { Cv } from '../lib/cv/load';
+import type { Group, Skill, Step, StepMark } from '../lib/cv/profile';
+import type { AppWork, Site } from '../lib/cv/work';
+import { cx } from '../lib/cx';
+import { formatCount, formatDate, formatMonth, plural } from '../lib/format';
+import { Avatar, GroupAvatar } from './Avatar';
+import { Icon, type IconName } from './Icon';
+
+/** Each line its own paragraph (the PDF keeps a paragraph's line breaks as they are here). */
+export function AboutText({ text }: { text: string }) {
+  const lines = text.split('\n');
+  return (
+    <div className="cv-about">
+      {lines.map((line, i) =>
+        line.trim() ? (
+          <p key={i} className={cx(i > 0 && !lines[i - 1]!.trim() && 'is-after-gap')}>
+            {line}
+          </p>
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+/** A list's first items, and the rest on request. */
+export function Shown<T>({
+  items,
+  max,
+  className,
+  children,
+}: {
+  items: readonly T[];
+  max: number;
+  className: string;
+  children: (item: T) => ReactNode;
+}) {
+  const [all, setAll] = useState(false);
+  const rest = items.length - max;
+  return (
+    <>
+      <ul className={className}>{(all ? items : items.slice(0, max)).map(children)}</ul>
+      {rest > 0 ? (
+        <button type="button" className="btn btn-text cv-show" onClick={() => setAll((v) => !v)}>
+          {all ? 'Show fewer' : `Show ${rest} more`}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+function Mark({ mark }: { mark: StepMark }) {
+  if ('icon' in mark) {
+    return (
+      <span className="cv-tl-mark is-icon">
+        <Icon name={mark.icon} size={18} />
+      </span>
+    );
+  }
+  return 'avatar' in mark ? (
+    <Avatar name={mark.avatar} size={34} className="cv-tl-mark" />
+  ) : (
+    <GroupAvatar group={mark.group} size={34} className="cv-tl-mark" />
+  );
+}
+
+export function Timeline({ steps }: { steps: readonly Step[] }) {
+  return (
+    <ol className="cv-timeline">
+      {steps.map((s, i) => (
+        <li key={s.key} className={cx('cv-tl-item', `is-${s.tone}`)} style={{ '--cv-j': i } as CSSProperties}>
+          <Mark mark={s.mark} />
+          <span className="cv-tl-what">
+            <strong>{s.title}</strong>
+            <span>
+              <time dateTime={new Date(s.at).toISOString()} title={formatDate(s.at)}>
+                {formatMonth(s.at)}
+              </time>
+              {s.detail ? ` · ${s.detail}` : ''}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** A Q-App, a website, or everything made with one app. Opens it when there is something to open. */
+export function WorkTile({ work, onOpen }: { work: Site | AppWork; onOpen: (() => void) | null }) {
+  const site = 'kind' in work;
+  const since = work.since ? ` · since ${formatMonth(work.since)}` : '';
+  const title = site ? work.name : plural(work.count, work.one, work.many);
+  const where = site ? (work.kind === 'Q-App' ? 'Q-App' : 'Website') : work.on;
+  const body = (
+    <>
+      <Avatar name={(site ? work.name : work.logo) ?? ''} size={44} className="cv-work-logo" />
+      <span className="cv-work-text">
+        <strong>{title}</strong>
+        <span>
+          {where}
+          {since}
+        </span>
+      </span>
+    </>
+  );
+  return (
+    <li>
+      {onOpen ? (
+        <button
+          type="button"
+          className="cv-work-item"
+          onClick={onOpen}
+          title={site ? `Open ${work.name}` : `See these ${work.many} on ${work.on}`}
+        >
+          {body}
+          <Icon name="open" size={16} />
+        </button>
+      ) : (
+        <div className="cv-work-item">{body}</div>
+      )}
+    </li>
+  );
+}
+
+const FAMILY_ICON: Readonly<Record<Family, IconName>> = {
+  publishing: 'upload',
+  payments: 'payments',
+  trading: 'swap',
+  groups: 'groups',
+  names: 'badge',
+  minting: 'bolt',
+  messages: 'chat',
+  polls: 'vote',
+  other: 'other',
+};
+
+export function Skills({ skills }: { skills: readonly Skill[] }) {
+  return (
+    <ul className="cv-skills">
+      {skills.map((s, i) => (
+        <li
+          key={s.family}
+          style={{ '--cv-w': `${Math.max(2, (s.share / skills[0]!.share) * 100)}%`, '--cv-j': i } as CSSProperties}
+          className="cv-skill"
+        >
+          <span className="cv-skill-icon">
+            <Icon name={FAMILY_ICON[s.family]} size={18} />
+          </span>
+          <span className="cv-skill-head">
+            <span>{s.label}</span>
+            <span className="cv-skill-n" title={plural(s.count, 'transaction')}>
+              {s.share < 0.005 ? '<1' : Math.round(s.share * 100)}%
+            </span>
+          </span>
+          <span className="cv-skill-bar" aria-hidden>
+            <span />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function GroupRow({ group }: { group: Group }) {
+  const role = group.owner ? 'Owner' : group.admin ? 'Admin' : '';
+  return (
+    <li className="cv-group">
+      <GroupAvatar group={group} size={36} className="cv-group-logo" />
+      <span className="cv-group-text">
+        <strong>{group.name}</strong>
+        <span>
+          {role ? <em>{role}</em> : null}
+          {role ? ' · ' : ''}
+          {plural(group.members, 'member')}
+        </span>
+      </span>
+    </li>
+  );
+}
+
+/** The line a pen draws while the account is read; it never goes back, and fades when done. */
+export function InkLine({ cv, busy }: { cv: Pick<Cv, 'parts' | 'readTx' | 'readQdn'>; busy: boolean }) {
+  const [gone, setGone] = useState(!busy);
+  useEffect(() => {
+    if (busy) {
+      setGone(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setGone(true), 1_100);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
+  if (gone && !busy) return null;
+  const { parts, readTx, readQdn } = cv;
+  const tx = parts.history === 'reading' ? Math.min(30, Math.log10(readTx + 1) * 8) : 42;
+  const qdn = parts.work === 'reading' ? Math.min(30, Math.log10(readQdn + 1) * 8) : 42;
+  const percent = busy ? 6 + tx + qdn : 100;
+  const caption = !busy
+    ? 'Done.'
+    : parts.history === 'reading'
+      ? readTx
+        ? `Reading transactions… ${formatCount(readTx)} so far`
+        : 'Reading transactions…'
+      : parts.work === 'reading'
+        ? readQdn
+          ? `Reading what they publish on QDN… ${formatCount(readQdn)} found`
+          : 'Reading what they publish on QDN…'
+        : 'Reading this account…';
+  return (
+    <div className={cx('cv-ink', !busy && 'is-done')} aria-hidden>
+      <div className="cv-ink-track">
+        <div className="cv-ink-line" style={{ width: `${percent}%` }}>
+          <svg className="cv-ink-nib" viewBox="0 0 24 24" width="22" height="22">
+            <path d="M2 22 7.5 11.2 17 3.6a2 2 0 0 1 2.8.1l.5.5a2 2 0 0 1 .1 2.8L12.8 16.5Z" fill="currentColor" />
+            <path d="M2 22 9.6 14.4" stroke="var(--qp-paper)" strokeWidth="1.3" strokeLinecap="round" />
+            <circle cx="10.6" cy="13.4" r="1.5" fill="var(--qp-paper)" />
+          </svg>
+        </div>
+      </div>
+      <p className="cv-ink-caption">{caption}</p>
+    </div>
+  );
+}

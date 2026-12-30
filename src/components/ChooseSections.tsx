@@ -4,9 +4,12 @@ import { SECTIONS, type SectionId } from './sections';
 
 export function ChooseSections({
   hidden,
+  absent,
   onChange,
 }: {
   hidden: ReadonlySet<SectionId>;
+  /** Parts this CV doesn't have. */
+  absent: readonly SectionId[];
   onChange: (hidden: ReadonlySet<SectionId>) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -54,7 +57,7 @@ export function ChooseSections({
       {open ? (
         <fieldset className="choose-panel" id={id}>
           <legend>Shown here and in the PDF</legend>
-          {SECTIONS.map(([section, label]) => (
+          {SECTIONS.filter(([section]) => !absent.includes(section)).map(([section, label]) => (
             <label key={section}>
               <input type="checkbox" checked={!hidden.has(section)} onChange={() => toggle(section)} />
               {label}

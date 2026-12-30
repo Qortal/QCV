@@ -34,7 +34,8 @@ describe('HistoryCounter', () => {
     expect(h.activeDays).toBe(2);
     expect(h.lastActive).toBe(day(2));
     expect(h.months.get(monthIndex(day(1)))).toBe(3);
-    expect(h.peers).toEqual([{ address: ADA, count: 2 }]);
+    expect(h.peers).toEqual([{ address: ADA, count: 2, received: 1, sent: 1 }]);
+    expect(h.peerTotals).toEqual({ in: 0, out: 0, both: 1 });
   });
 
   it('counts a transaction once when pages overlap', () => {
@@ -50,9 +51,10 @@ describe('HistoryCounter', () => {
       tx('MULTI_PAYMENT', day(2), { payments: [{ recipient: ADA }, { recipient: ADA }, { recipient: BEN }] }),
     ]);
     expect(h.peers).toEqual([
-      { address: ADA, count: 1 },
-      { address: BEN, count: 1 },
+      { address: ADA, count: 1, received: 0, sent: 1 },
+      { address: BEN, count: 1, received: 0, sent: 1 },
     ]);
+    expect(h.peerTotals).toEqual({ in: 0, out: 2, both: 0 });
   });
 
   it('keeps the oldest transaction, whoever made it', () => {
