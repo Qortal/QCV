@@ -105,7 +105,10 @@ it('shows just what the owner chose, by date, with their words', () => {
     ['Started the group Small', 'Where it began'],
     ['Bought the name lane', undefined],
   ]);
-  expect(all).toBe(steps);
+  // The rest is there for who asks, with the same words, but no name it didn't choose.
+  expect(all).toHaveLength(16);
+  expect(all.filter((s) => s.note).map((s) => s.key)).toEqual(['group:7']);
+  expect(all.filter((s) => s.kind === 'name').map((s) => s.key)).toEqual(['name:lane']);
 });
 
 it('goes back to its own choice when nothing the owner chose is left', () => {
