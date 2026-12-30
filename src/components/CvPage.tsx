@@ -13,11 +13,15 @@ type Found = { address: string } | { missing: true } | { error: string } | null;
 export function CvPage({
   who,
   viewer,
+  asking,
+  onSignIn,
   hidden,
   onHide,
 }: {
   who: string;
   viewer: Viewer | null;
+  asking: boolean;
+  onSignIn: () => void;
   hidden: ReadonlySet<SectionId>;
   onHide: (hidden: ReadonlySet<SectionId>) => void;
 }) {
@@ -41,7 +45,17 @@ export function CvPage({
     );
   }
   if ('address' in found) {
-    return <CvSheet key={found.address} address={found.address} viewer={viewer} hidden={hidden} onHide={onHide} />;
+    return (
+      <CvSheet
+        key={found.address}
+        address={found.address}
+        viewer={viewer}
+        asking={asking}
+        onSignIn={onSignIn}
+        hidden={hidden}
+        onHide={onHide}
+      />
+    );
   }
   if ('error' in found) {
     return (

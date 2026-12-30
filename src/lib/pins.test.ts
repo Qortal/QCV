@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { canNominate } from './minters';
+import { canNominate, seesQort } from './minters';
 import type { Snapshot } from './cv/snapshot';
 import { imageSrc, pictureOf } from './images';
 import { cleanAbout, parseRecord, publishPin, publishUnpin, readPin, readPins, recordOf, type PinContent } from './pins';
@@ -149,7 +149,6 @@ it('fits a record in what a node takes, whoever it is for', () => {
   const saved: Snapshot = {
     at: 1_798_000_000_000,
     firstSeen: 1_598_000_000_000,
-    minted: null,
     capped: true,
     history: {
       made: 20_000,
@@ -201,4 +200,10 @@ it('lets Minter Admins, and minters from level 5, nominate', () => {
   expect([v(5, true), v(9, true), v(1, true, true)]).toEqual([true, true, true]);
   // A level outside the group isn't enough.
   expect([v(4, true), v(7, false), canNominate(null)]).toEqual([false, false, false]);
+});
+
+it('shows a CV’s QORT only to MINTER members from level 5', () => {
+  const v = (level: number, minter: boolean, minterAdmin = false) => seesQort({ address: 'Q', level, minter, minterAdmin });
+  expect([v(5, true), v(8, true, true)]).toEqual([true, true]);
+  expect([v(4, true), v(4, true, true), v(9, false), seesQort(null)]).toEqual([false, false, false, false]);
 });

@@ -6,7 +6,7 @@ export const SECTIONS = [
   ['experience', 'Experience'],
   ['activity', 'Activity'],
   ['work', 'Work on QDN'],
-  ['holdings', 'QORT and Q-Assets'],
+  ['holdings', 'Q-Assets'],
   ['connections', 'Connections'],
   ['links', 'Links'],
   ['skills', 'Skills'],

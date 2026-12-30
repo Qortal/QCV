@@ -350,6 +350,43 @@ button.cv-photo:hover .cv-photo-img {
   margin: 3px 0 2px;
 }
 
+/* In place of a figure: as tall as one, with room to press around it. */
+.cv-stat-act {
+  margin: -10px -8px;
+  padding: 10px 8px;
+  border: 0;
+  background: none;
+  color: var(--qp-primary-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.cv-stat dd:has(.cv-stat-act) {
+  overflow: visible;
+}
+.cv-stat-act:hover,
+.cv-qort button:hover {
+  text-decoration: underline;
+}
+
+/* Who sees the QORT figures */
+.cv-qort {
+  margin: -12px 40px 20px;
+  color: var(--qp-text-secondary);
+  font-size: 13px;
+}
+.cv-qort button {
+  margin: -12px -6px;
+  padding: 12px 6px;
+  border: 0;
+  background: none;
+  color: var(--qp-primary-text);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
 /* ---- About the saved copy ---- */
 
 .cv-saved {
@@ -1347,6 +1384,7 @@ button.cv-work-item:hover {
     margin-inline: -28px;
   }
   .cv-saved,
+  .cv-qort,
   .cv-failed {
     margin-inline: 28px;
   }
@@ -1407,6 +1445,9 @@ button.cv-work-item:hover {
   .cv-saved,
   .cv-failed {
     margin: 0 18px 16px;
+  }
+  .cv-qort {
+    margin: -10px 18px 16px;
   }
   .cv-saved > .icon {
     display: none;
@@ -1503,13 +1544,11 @@ button.cv-work-item:hover {
 .cv-print .cv-name {
   font-size: 34px;
 }
+/* Six of them: a PDF has no QORT figures. */
 .cv-print .cv-stats {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   padding: 0 36px 22px;
-}
-.cv-print .cv-stats.is-short {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .cv-print .cv-stat {
   grid-template-columns: 32px minmax(0, 1fr);

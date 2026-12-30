@@ -271,8 +271,6 @@ export function InkLine({ cv, busy }: { cv: Pick<Cv, 'parts' | 'readTx' | 'readQ
         ? readQdn
           ? `Reading what they publish on QDN… ${formatCount(readQdn)} found`
           : 'Reading what they publish on QDN…'
-        : parts.minted === 'reading'
-          ? 'Working out the QORT they minted…'
           : 'Reading this account…';
   return (
     <div className={cx('cv-ink', !busy && 'is-done')} aria-hidden>
