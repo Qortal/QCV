@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { CvPage } from './components/CvPage';
 import { Home } from './components/Home';
 import { Icon } from './components/Icon';
-import { PinnedPage } from './components/PinnedPage';
+import { PinnedPage, type PinFilter } from './components/PinnedPage';
 import { SearchBox } from './components/SearchBox';
 import type { SectionId } from './components/sections';
 import { useToast } from './components/toastContext';
@@ -21,6 +21,7 @@ export function App() {
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [asking, setAsking] = useState(false);
   const [hidden, setHidden] = useState(NONE);
+  const [filter, setFilter] = useState<PinFilter>('all');
   const theme = useTheme();
   const other = theme === 'dark' ? 'light' : 'dark';
   const mainRef = useRef<HTMLElement>(null);
@@ -106,7 +107,14 @@ export function App() {
         {route.page === 'cv' ? (
           <CvPage key={where} who={where} viewer={viewer} hidden={hidden} onHide={setHidden} />
         ) : route.page === 'pinned' ? (
-          <PinnedPage viewer={viewer} asking={asking} onSignIn={() => void signIn()} onMine={() => void openMine()} />
+          <PinnedPage
+            viewer={viewer}
+            asking={asking}
+            filter={filter}
+            onFilter={setFilter}
+            onSignIn={() => void signIn()}
+            onMine={() => void openMine()}
+          />
         ) : (
           <Home onMine={() => void openMine()} asking={asking} />
         )}

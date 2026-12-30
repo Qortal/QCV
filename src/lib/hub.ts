@@ -65,18 +65,33 @@ export async function askUserAddress(): Promise<string | null> {
   return address || null;
 }
 
-/** Publishes JSON to QDN under one of the user's names: Hub shows the fee and asks them first. */
-export async function publishJson(resource: {
+/** Something to publish; `data64` is its bytes as base64. */
+export type Publish = {
   name: string;
+  service: string;
   identifier: string;
   title: string;
   description: string;
-  data: unknown;
-}): Promise<void> {
-  const { data, ...rest } = resource;
+  data64: string;
+  filename?: string;
+};
+
+export function jsonBase64(data: unknown): string {
   const bytes = new TextEncoder().encode(JSON.stringify(data));
-  const data64 = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
-  const request = { action: 'PUBLISH_QDN_RESOURCE', service: 'JSON', ...rest, data64 };
+  return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
+}
+
+/**
+ * Publishes to QDN under one of the user's names: Hub shows the fees and asks
+ * them once for all of it. Rejects when any of it wasn't published.
+ */
+export async function publish(resources: readonly Publish[]): Promise<void> {
+  const [only] = resources;
+  if (!only) return;
+  const request: HubRequest =
+    resources.length === 1
+      ? { action: 'PUBLISH_QDN_RESOURCE', ...only }
+      : { action: 'PUBLISH_MULTIPLE_QDN_RESOURCES', resources };
   if (typeof qortalRequestWithTimeout === 'function') {
     const answer = await qortalRequestWithTimeout(request, PUBLISH_MS);
     if (answer && typeof answer === 'object' && 'error' in answer && answer.error) throw answer;
@@ -138,6 +153,9 @@ export function errorText(error: unknown, fallback = 'Something went wrong.'): s
   if (typeof error === 'string') return error || fallback;
   const e = error as { error?: unknown; message?: unknown } | null;
   if (typeof e?.error === 'string' && e.error) return e.error;
+  // Several publishes in one, and some of them failed: the first reason says why.
+  const failed = (e?.error as { unsuccessfulPublishes?: { reason?: unknown }[] } | null | undefined)?.unsuccessfulPublishes;
+  if (typeof failed?.[0]?.reason === 'string' && failed[0].reason) return failed[0].reason;
   if (typeof e?.message === 'string' && e.message) return e.message;
   return fallback;
 }

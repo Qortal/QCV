@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nameQueries, ownResources } from './load';
-import { appOf, isTestName, workCount, workOf } from './work';
+import { appHome, appOf, isTestName, itemsOf, workLink, workOf } from './work';
 import type { History } from './history';
 
 const app = (service: string, id: string) => appOf(service, id)?.app ?? null;
@@ -48,7 +48,47 @@ describe('workOf', () => {
     ]);
     expect(w.sites.map((s) => `${s.kind} ${s.name}`)).toEqual(['Q-App Q-Ada', 'website Ada Shop']);
     expect(w.apps).toMatchObject([{ app: 'Q-Tube', count: 2, since: 10, latest: 90 }]);
-    expect(workCount(w)).toBe(4);
+    expect(w.total).toBe(4);
+  });
+
+  it('opens the page of the name that published the most', () => {
+    const video = (name: string, id: string) => ({ name, service: 'VIDEO', identifier: `qtube_${id}`, created: 1 });
+    const w = workOf([video('ada', 'a'), video('Ada & Co', 'b'), video('Ada & Co', 'c')]);
+    expect(w.apps[0]).toMatchObject({ count: 3, name: 'Ada & Co' });
+    expect(workLink(w.apps[0]!)).toBe('qortal://APP/Q-Tube/channel/Ada%20%26%20Co');
+  });
+});
+
+describe('links into other apps', () => {
+  it.each([
+    ['Q-Tube playlists', 'qortal://APP/Q-Tube/channel/ada/playlists'],
+    ['Torq', 'qortal://APP/Torq/user/ada'],
+    ['Q-Blog', 'qortal://APP/Q-Blog/ada'],
+    ['SubWire', 'qortal://APP/SubWire/author/ada'],
+    ['Q-Share', 'qortal://APP/Q-Share/channel/ada'],
+    ['Q-Music', 'qortal://APP/Q-Music/publishers/ada'],
+    // No page for a person: QCV lists what they made.
+    ['Q-Shop', null],
+    ['Files', null],
+    ['Unknown', null],
+  ])('%s', (app, link) => expect(workLink({ app, name: 'ada' })).toBe(link));
+
+  it('lists the pieces of an app without one, the newest first, each opening its own page', () => {
+    const items = itemsOf(
+      [
+        { name: 'ada', service: 'STORE', identifier: 'q-store-general-tea', created: 1, metadata: { title: 'Tea & more' } },
+        { name: 'ada', service: 'STORE', identifier: 'q-store-general-jam', created: 5 },
+        { name: 'ada', service: 'STORE', identifier: 'q-store-general-gone', created: 9, size: 32 },
+        { name: 'ada', service: 'STORE', identifier: 'q-store-general-old', created: 8, size: 224, metadata: { title: 'TOMBSTONE' } },
+        { name: 'ada', service: 'FILE', identifier: 'notes', created: 7 },
+      ],
+      'Q-Shop',
+    );
+    expect(items.map((i) => [i.title, i.link])).toEqual([
+      ['q-store-general-jam', 'qortal://APP/Q-Shop/ada/q-store-general-jam'],
+      ['Tea & more', 'qortal://APP/Q-Shop/ada/q-store-general-tea'],
+    ]);
+    expect([appHome('Q-Podcasts'), appHome('Files')]).toEqual(['qortal://APP/Q-Podcasts', null]);
   });
 });
 

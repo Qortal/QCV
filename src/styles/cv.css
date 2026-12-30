@@ -19,81 +19,140 @@
   overflow: hidden;
   animation: cv-paper-in 480ms var(--ease-enter) backwards;
 }
-/* The accent band across the top, drawn left to right. */
-.cv-paper::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 6px;
-  background: linear-gradient(
-    90deg,
-    var(--qp-primary),
-    color-mix(in srgb, var(--qp-primary) 55%, var(--qp-success))
-  );
-  transform-origin: left center;
-  animation: cv-band 760ms 140ms var(--ease-enter) backwards;
-}
 @keyframes cv-paper-in {
   from {
     opacity: 0;
     transform: translateY(32px) scale(0.985);
   }
 }
-@keyframes cv-band {
-  from {
-    transform: scaleX(0);
-  }
-}
-
-/* ---- Head: avatar, name, headline, address, chips, actions ---- */
+/* ---- Head: the cover, the avatar in its level ring, the name, chips, buttons ---- */
 
 .cv-head {
+  position: relative;
+  padding: 0 40px 24px;
+}
+/* The avatar itself, large and out of focus, under a wash of the theme's colours. */
+.cv-cover,
+.pin-cover {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--qp-primary) 58%, var(--qp-paper)),
+    color-mix(in srgb, var(--qp-success) 42%, var(--qp-paper))
+  );
+}
+.cv-cover {
+  isolation: isolate;
+  height: 156px;
+  margin: 0 -40px;
+}
+.cv-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(26px) saturate(1.5);
+  opacity: 0.85;
+  transform: scale(1.35);
+}
+/* A fine grid of dots, and the foot of the cover fading into the page. */
+.cv-cover::before,
+.cv-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.cv-cover::before {
+  background: radial-gradient(circle, rgb(255 255 255 / 0.34) 1px, transparent 1.5px) 0 0 / 18px 18px;
+  mask: linear-gradient(100deg, transparent 30%, #000);
+}
+.cv-cover::after {
+  background: linear-gradient(180deg, transparent 45%, color-mix(in srgb, var(--qp-paper) 62%, transparent));
+}
+.cv-id {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 20px 32px;
-  padding: 40px 40px 22px;
+  align-items: end;
+  gap: 16px 30px;
 }
 .cv-photo {
   position: relative;
   display: block;
-  width: 168px;
-  height: 168px;
-  margin: 0;
+  width: 180px;
+  height: 180px;
+  margin: -92px 0 0;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: none;
+  background: var(--qp-paper);
+  color: color-mix(in srgb, var(--qp-text) 16%, transparent);
 }
 button.cv-photo {
   cursor: zoom-in;
 }
 button.cv-photo:focus-visible {
   outline: 3px solid var(--qp-primary);
-  outline-offset: 6px;
+  outline-offset: 4px;
 }
 .cv-photo-img {
-  position: relative;
-  z-index: 1;
+  position: absolute;
+  inset: 11px;
   display: block;
-  width: 168px;
-  height: 168px;
+  width: calc(100% - 22px);
+  height: calc(100% - 22px);
   border-radius: 50%;
   object-fit: cover;
   background: var(--qp-hover);
-  box-shadow:
-    0 0 0 4px var(--qp-paper),
-    0 14px 34px rgb(0 0 0 / 0.28);
   transition: transform 220ms var(--ease-enter);
 }
 button.cv-photo:hover .cv-photo-img {
   transform: scale(1.03);
 }
+.ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Clipped, it leaves a hairline across the cover in the PDF. */
+  overflow: visible;
+  pointer-events: none;
+}
+.ring path {
+  stroke: currentColor;
+}
+.ring .is-lit {
+  stroke: color-mix(in srgb, var(--qp-success) var(--part), var(--qp-primary));
+  animation: fade-in 260ms calc(var(--cv-j, 0) * 60ms + 150ms) var(--ease-fade) backwards;
+}
+.cv-level {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  padding: 3px 12px;
+  border: 3px solid var(--qp-paper);
+  border-radius: 999px;
+  background: var(--qp-primary);
+  color: var(--cv-on-primary);
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.35;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+:root {
+  --cv-on-primary: #0b131f;
+}
+:root[data-theme='light'] {
+  --cv-on-primary: #fff;
+}
 /* While the CV loads: an arc runs round the avatar. */
 .cv-photo::before {
   content: '';
   position: absolute;
-  inset: -9px;
+  inset: -7px;
   border-radius: 50%;
   opacity: 0;
   transition: opacity 400ms var(--ease-fade);
@@ -114,7 +173,7 @@ button.cv-photo:hover .cv-photo-img {
 .cv-photo.is-ready::after {
   content: '';
   position: absolute;
-  inset: -4px;
+  inset: 0;
   border-radius: 50%;
   pointer-events: none;
   animation: cv-settle 900ms var(--ease-fade) both;
@@ -137,42 +196,59 @@ button.cv-photo:hover .cv-photo-img {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-}
-.cv-role {
-  margin: 0;
-  color: var(--qp-primary-text);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  padding-top: 18px;
 }
 .cv-name {
   max-width: 100%;
   margin: 0;
-  font-size: clamp(28px, 4vw, 40px);
+  font-size: clamp(28px, 4.4vw, 44px);
   font-weight: 750;
   line-height: 1.1;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   overflow-wrap: anywhere;
 }
-.cv-headline {
+.cv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin: 0;
-  color: var(--qp-text-secondary);
-  font-size: 16px;
-  font-weight: 550;
+  padding: 0;
+  list-style: none;
 }
-.cv-headline-wait {
-  height: 18px;
-  max-width: 320px;
+.cv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--qp-hover);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.cv-chip.is-minter {
+  border-color: color-mix(in srgb, var(--qp-success) 45%, transparent);
+  background: color-mix(in srgb, var(--qp-success) 15%, transparent);
+  color: var(--qp-success-text);
+}
+.cv-chip.is-admin {
+  background: var(--qp-primary);
+  color: var(--cv-on-primary);
+}
+.cv-chip-wait {
+  width: 180px;
+  height: 27px;
+  border-radius: 999px;
 }
 .cv-contact {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   max-width: 100%;
-  margin: 0;
   color: var(--qp-text-secondary);
   font-size: 13px;
 }
@@ -183,11 +259,105 @@ button.cv-photo:hover .cv-photo-img {
   white-space: nowrap;
   user-select: all;
 }
+.cv-explorer {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--qp-primary-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cv-explorer:hover {
+  background: var(--qp-primary-soft);
+}
+.cv-explorer-logo {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  object-fit: cover;
+}
 .cv-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 18px;
+}
+
+/* ---- The figures ---- */
+
+.cv-stats {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0 40px 24px;
+}
+.cv-stat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--qp-card-border);
+  border-radius: 12px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--qp-primary) 9%, transparent), transparent 70%);
+}
+.cv-stat-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--qp-primary-soft);
+  color: var(--qp-primary-text);
+  place-items: center;
+}
+.cv-stat dd {
+  order: 1;
+  margin: 0;
+  overflow: hidden;
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-stat dt {
+  order: 2;
+  color: var(--qp-text-secondary);
+  font-size: 13px;
+}
+.cv-stat-wait {
+  width: 64px;
+  height: 20px;
+  margin: 3px 0 2px;
+}
+
+/* ---- About the saved copy ---- */
+
+.cv-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0 40px 20px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 12px;
+  background: var(--qp-hover);
+  color: var(--qp-text-secondary);
+  font-size: 14px;
+}
+.cv-saved p {
+  flex: 1 1 260px;
+  margin: 0;
 }
 
 /* ---- The pen's progress line ---- */
@@ -276,6 +446,13 @@ button.cv-photo:hover .cv-photo-img {
   border-right: 1px solid var(--qp-divider);
   background: color-mix(in srgb, var(--qp-primary) 4%, transparent);
 }
+.cv-cols.is-single {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'main';
+}
+.cv-cols.is-single .cv-main {
+  padding-left: 40px;
+}
 
 .cv-section {
   min-width: 0;
@@ -335,10 +512,6 @@ button.cv-photo:hover .cv-photo-img {
 .cv-show {
   margin: 6px 0 0 -12px;
 }
-.cv-detail-wait {
-  display: inline-block;
-  width: 48px;
-}
 
 /* About (their own words) and Profile */
 .cv-about {
@@ -357,16 +530,68 @@ button.cv-photo:hover .cv-photo-img {
   line-height: 1.65;
 }
 
-/* Experience */
-.cv-tenure {
+/* Pictures */
+.cv-pictures {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cv-pictures li {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 12px;
+  flex-direction: column;
+  min-width: 0;
+}
+.cv-pictures button {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: var(--qp-hover);
+  cursor: zoom-in;
+}
+.cv-pictures img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 400ms var(--ease-enter);
+}
+.cv-pictures button:hover img {
+  transform: scale(1.03);
+}
+.cv-pictures p {
+  margin: 6px 2px 0;
   color: var(--qp-text-secondary);
   font-size: 13px;
-  font-weight: 600;
+  overflow-wrap: anywhere;
 }
+.cv-pictures.has-1 button {
+  height: 340px;
+  flex: none;
+}
+.cv-pictures.has-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cv-pictures.has-2 button {
+  height: 250px;
+  flex: none;
+}
+/* One large, two beside it. */
+.cv-pictures.has-3 {
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  grid-template-rows: repeat(2, 180px);
+}
+.cv-pictures.has-3 li:first-child {
+  grid-row: 1 / 3;
+}
+
+/* Experience */
 .cv-timeline {
   position: relative;
   margin: 0;
@@ -376,53 +601,43 @@ button.cv-photo:hover .cv-photo-img {
 .cv-timeline::before {
   content: '';
   position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 87px;
+  top: 24px;
+  bottom: 24px;
+  left: 16px;
   width: 2px;
   border-radius: 1px;
-  background: color-mix(in srgb, var(--qp-text) 22%, transparent);
+  background: color-mix(in srgb, var(--qp-text) 16%, transparent);
 }
 .cv-tl-item {
   display: grid;
-  grid-template-columns: 76px 24px minmax(0, 1fr);
-  align-items: start;
-  padding: 6px 0;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0;
   animation: rise-in 200ms calc(var(--cv-j, 0) * 70ms + 200ms) var(--ease-enter) backwards;
 }
-.cv-tl-when {
-  padding-top: 1px;
-  color: var(--qp-text-secondary);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-.cv-tl-dot {
+.cv-tl-mark {
   position: relative;
-  z-index: 1;
-  justify-self: center;
-  width: 12px;
-  height: 12px;
-  margin-top: 4px;
-  border: 2px solid var(--cv-tone, var(--qp-text-secondary));
+  display: grid;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
+  object-fit: cover;
   background: var(--qp-paper);
+  box-shadow: 0 0 0 4px var(--qp-paper);
+  place-items: center;
+}
+.cv-tl-mark.is-icon {
+  background: color-mix(in srgb, var(--cv-tone, var(--qp-text-secondary)) 20%, var(--qp-paper));
+  color: var(--cv-tone-text, var(--qp-text));
 }
 .cv-tl-item.is-primary {
   --cv-tone: var(--qp-primary);
+  --cv-tone-text: var(--qp-primary-text);
 }
 .cv-tl-item.is-success {
   --cv-tone: var(--qp-success);
-}
-.cv-tl-item.is-error {
-  --cv-tone: var(--qp-error);
-}
-.cv-tl-item.is-info {
-  --cv-tone: var(--qp-info);
-}
-.cv-tl-item:not(.is-default) .cv-tl-dot {
-  background: var(--cv-tone);
+  --cv-tone-text: var(--qp-success-text);
 }
 .cv-tl-what {
   display: flex;
@@ -537,7 +752,7 @@ button.cv-photo:hover .cv-photo-img {
 /* Work on QDN */
 .cv-work {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
   gap: 10px;
   margin: 0;
   padding: 0;
@@ -546,11 +761,11 @@ button.cv-photo:hover .cv-photo-img {
 .cv-work-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--qp-divider);
-  border-radius: var(--qp-radius);
+  padding: 11px 12px;
+  border: 1px solid var(--qp-card-border);
+  border-radius: 12px;
 }
 button.cv-work-item {
   width: 100%;
@@ -559,20 +774,25 @@ button.cv-work-item {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    border-color 150ms,
+    background-color 150ms,
+    transform 150ms var(--ease-enter);
 }
 button.cv-work-item:hover {
   border-color: var(--qp-primary);
-  background: var(--qp-hover);
+  background: var(--qp-primary-soft);
+  transform: translateY(-1px);
 }
 .cv-work-item > .icon {
   margin-left: auto;
   color: var(--qp-text-secondary);
 }
 .cv-work-logo {
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   flex: none;
-  border-radius: 8px;
+  border-radius: 11px;
   object-fit: cover;
   background: var(--qp-hover);
 }
@@ -592,83 +812,281 @@ button.cv-work-item:hover {
   font-size: 13px;
 }
 
-/* Connections */
-.cv-peers {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 10px 16px;
+/* Connections: the account in the middle, the others where lib/cv/web.ts puts them.
+   --edge is how far a side's furthest place is from the edge: room for its name. */
+.web {
+  --edge: 158px;
+
+  position: relative;
+}
+.web-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.web-lines.is-sides {
+  left: var(--edge);
+  width: calc(100% - 2 * var(--edge));
+}
+.web-lines line {
+  stroke: var(--qp-primary);
+  stroke-linecap: round;
+  opacity: 0.6;
+  transition: opacity 150ms;
+}
+.web-lines line.is-in {
+  stroke: var(--qp-success);
+}
+.web-lines line.is-out {
+  stroke: var(--qp-error);
+}
+.web-lines line.is-dim {
+  opacity: 0.12;
+}
+.web-head {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   margin: 0;
+  color: var(--qp-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.web-head strong {
+  color: var(--qp-text);
+  font-variant-numeric: tabular-nums;
+}
+.web-head.is-in {
+  left: 0;
+}
+.web-head.is-in .icon {
+  color: var(--qp-success);
+}
+.web-head.is-out {
+  right: 0;
+}
+.web-head.is-out .icon {
+  color: var(--qp-error);
+}
+.web-head.is-both {
+  left: 50%;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: var(--qp-paper);
+  box-shadow: 0 0 0 1px var(--qp-card-border);
+  transform: translateX(-50%);
+}
+.web-head.is-both .icon {
+  color: var(--qp-primary-text);
+}
+.web-me {
+  position: absolute;
+  left: 50%;
+  z-index: 1;
+  padding: 4px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--qp-primary), var(--qp-success));
+  transform: translate(-50%, -50%);
+}
+.web-me img {
+  display: block;
+  width: 84px;
+  height: 84px;
+  border: 3px solid var(--qp-paper);
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--qp-paper);
+}
+.web-node {
+  position: absolute;
+  z-index: 1;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  color: inherit;
+  text-decoration: none;
+  transform: translate(-50%, -50%);
+  transition: opacity 150ms;
+  animation: fade-in 300ms calc(var(--cv-j, 0) * 45ms + 200ms) var(--ease-fade) backwards;
+}
+.web-node.is-in,
+.web-node.is-out {
+  left: calc(50% + var(--x) * (50% - var(--edge)));
+}
+.web-node.is-both {
+  left: calc(var(--x) * 100%);
+}
+.web-node.is-dim {
+  opacity: 0.35;
+}
+.web-avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 2.5px;
+  border-radius: 50%;
+  background: var(--qp-success);
+  transition: transform 150ms var(--ease-enter);
+}
+.web-node.is-out .web-avatar {
+  background: var(--qp-error);
+}
+/* As much green as it was paid, the rest red. */
+.web-node.is-both .web-avatar {
+  background: conic-gradient(var(--qp-success) var(--in), var(--qp-error) 0);
+}
+.web-node:hover .web-avatar {
+  transform: scale(1.1);
+}
+.web-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--qp-paper);
+  border-radius: 50%;
+  object-fit: cover;
+  background: color-mix(in srgb, var(--qp-text) 12%, var(--qp-paper));
+}
+.web-text {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  width: 116px;
+  line-height: 1.3;
+  transform: translateY(-50%);
+}
+.web-node.is-in .web-text {
+  right: calc(100% + 8px);
+  text-align: right;
+}
+.web-node.is-out .web-text {
+  left: calc(100% + 8px);
+}
+.web-node.is-both .web-text {
+  top: calc(100% + 5px);
+  left: 50%;
+  width: 130px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+.web-name {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.web-node:hover .web-name,
+.web-row:hover .web-name {
+  color: var(--qp-primary-text);
+}
+.web-count {
+  color: var(--qp-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.web-list {
+  display: none;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 0 16px;
+  margin: 14px 0 0;
   padding: 0;
   list-style: none;
 }
-.cv-peer {
+.web-row {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
   min-height: var(--tap);
-  border-radius: var(--qp-radius);
   color: inherit;
   text-decoration: none;
 }
-.cv-peer:hover .cv-peer-name {
-  color: var(--qp-primary-text);
-  text-decoration: underline;
-}
-.cv-peer-avatar {
+.web-row img {
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   object-fit: cover;
   background: var(--qp-hover);
 }
-.cv-peer-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.cv-peer-name {
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
+.web-row .web-count {
+  margin-left: auto;
   white-space: nowrap;
 }
-.cv-peer-meta {
-  color: var(--qp-text-secondary);
-  font-size: 13px;
+
+/* Links */
+.cv-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.cv-wait-people {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px 16px;
-}
-.cv-wait-person {
+.link-card {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 12px 9px 9px;
+  border: 1px solid color-mix(in srgb, var(--qp-primary) 35%, transparent);
+  border-radius: 12px;
+  background: var(--qp-primary-soft);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms;
 }
-
-/* Details */
-.cv-details {
+.link-card:hover {
+  border-color: var(--qp-primary);
+}
+.link-card > .icon {
+  margin-left: auto;
+  color: var(--qp-primary-text);
+}
+.link-logo {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.link-logo.is-icon {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 9px 12px;
-  margin: 0;
+  background: var(--qp-primary);
+  color: var(--cv-on-primary);
+  place-items: center;
+}
+.link-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+.link-text strong,
+.link-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-text strong {
   font-size: 14px;
 }
-.cv-detail {
-  display: contents;
-}
-.cv-detail dt {
+.link-text span {
   color: var(--qp-text-secondary);
+  font-size: 12px;
 }
-.cv-detail dd {
-  margin: 0;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
+
 /* Skills */
 .cv-skills {
   display: flex;
@@ -678,11 +1096,28 @@ button.cv-work-item:hover {
   padding: 0;
   list-style: none;
 }
+.cv-skill {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+}
+.cv-skill-icon {
+  display: grid;
+  grid-row: 1 / 3;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--qp-primary-soft);
+  color: var(--qp-primary-text);
+  place-items: center;
+}
 .cv-skill-head {
   display: flex;
   justify-content: space-between;
   gap: 8px;
   font-size: 14px;
+  line-height: 1.3;
 }
 .cv-skill-n {
   color: var(--qp-text-secondary);
@@ -690,18 +1125,19 @@ button.cv-work-item:hover {
 }
 .cv-skill-bar {
   display: block;
+  grid-column: 2;
   height: 6px;
   margin-top: 5px;
   overflow: hidden;
   border-radius: 3px;
-  background: var(--qp-hover);
+  background: color-mix(in srgb, var(--qp-text) 11%, transparent);
 }
 .cv-skill-bar > span {
   display: block;
   width: var(--cv-w);
   height: 100%;
   border-radius: inherit;
-  background: var(--qp-primary);
+  background: linear-gradient(90deg, var(--qp-primary), color-mix(in srgb, var(--qp-primary) 55%, var(--qp-success)));
   transform-origin: left center;
   animation: cv-grow 900ms calc(var(--cv-j, 0) * 90ms + 250ms) var(--ease-enter) backwards;
 }
@@ -714,27 +1150,49 @@ button.cv-work-item:hover {
 /* Groups */
 .cv-groups {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-direction: column;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.cv-groups li {
-  max-width: 100%;
-  padding: 4px 10px;
+.cv-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.cv-group-logo {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.cv-group-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+.cv-group-text strong {
   overflow: hidden;
-  border: 1px solid var(--qp-divider);
-  border-radius: 999px;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cv-groups li.is-more {
+.cv-group-text > span {
   color: var(--qp-text-secondary);
+  font-size: 12px;
+}
+.cv-group-text em {
+  color: var(--qp-primary-text);
+  font-style: normal;
+  font-weight: 650;
 }
 
-/* ---- The avatar full screen ---- */
+/* ---- A picture full screen ---- */
 
 /* A dark lightbox in both themes (white text on near-black). */
 .cv-photoview {
@@ -764,7 +1222,18 @@ button.cv-work-item:hover {
   object-fit: cover;
   background: #1b1d22;
 }
+.cv-photoview-whole {
+  display: block;
+  width: auto;
+  max-width: calc(100vw - 48px);
+  height: auto;
+  max-height: calc(100dvh - 140px);
+  background: #1b1d22;
+}
 .cv-photoview-name {
+  max-width: 60ch;
+  text-align: center;
+  overflow-wrap: anywhere;
   margin: 0;
   color: #fff;
   font-size: 20px;
@@ -782,6 +1251,32 @@ button.cv-work-item:hover {
 
 /* ---- Narrow screens: one column, the avatar on top ---- */
 
+@media (max-width: 980px) {
+  .cv-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cv-stat {
+    grid-template-columns: 34px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    padding: 12px;
+  }
+  .cv-stat-icon {
+    grid-row: 1 / 3;
+    margin: 0;
+  }
+  .cv-stat dd {
+    grid-column: 2;
+    align-self: end;
+    font-size: 18px;
+  }
+  .cv-stat dt {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+  }
+}
+
 @media (max-width: 860px) {
   .cv-cols {
     grid-template-columns: minmax(0, 1fr);
@@ -794,55 +1289,121 @@ button.cv-work-item:hover {
     border-right: 0;
   }
   .cv-main,
+  .cv-cols.is-single .cv-main,
   .cv-aside {
     padding: 24px 28px 32px;
+  }
+  .cv-head,
+  .cv-stats {
+    padding-inline: 28px;
+  }
+  .cv-cover {
+    margin-inline: -28px;
+  }
+  .cv-saved,
+  .cv-failed {
+    margin-inline: 28px;
   }
 }
 
 @media (max-width: 599.98px) {
   .cv-head {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    padding: 28px 18px 18px;
+    padding: 0 18px 18px;
     text-align: center;
   }
-  .cv-photo,
-  .cv-photo-img {
-    width: 132px;
-    height: 132px;
+  .cv-cover {
+    height: 120px;
+    margin-inline: -18px;
+  }
+  .cv-id {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .cv-photo {
+    width: 148px;
+    height: 148px;
+    margin-top: -84px;
   }
   .cv-head-text {
     align-items: center;
+    padding-top: 0;
   }
+  .cv-chips,
   .cv-contact,
   .cv-actions {
     justify-content: center;
   }
+  .cv-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 0 18px 20px;
+  }
+  .cv-stat {
+    grid-template-columns: 30px minmax(0, 1fr);
+    column-gap: 9px;
+    padding: 10px 6px 10px 9px;
+  }
+  .cv-stat-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .cv-stat dd {
+    font-size: 15px;
+  }
+  .cv-stat dt {
+    font-size: 12px;
+  }
   .cv-ink {
     padding: 2px 18px 16px;
   }
+  .cv-saved,
   .cv-failed {
     margin: 0 18px 16px;
   }
+  .cv-saved > .icon {
+    display: none;
+  }
+  .cv-saved .btn-text {
+    margin-left: -12px;
+  }
   .cv-main,
+  .cv-cols.is-single .cv-main,
   .cv-aside {
     padding: 20px 18px 28px;
   }
-  .cv-timeline::before {
-    left: 75px;
+  .cv-pictures.has-1 button {
+    height: 230px;
   }
-  .cv-tl-item {
-    grid-template-columns: 64px 24px minmax(0, 1fr);
+  .cv-pictures.has-2 button {
+    height: 150px;
+  }
+  .cv-pictures.has-3 {
+    grid-template-rows: repeat(2, 120px);
+  }
+  /* No room for names: they are in the list under it. */
+  .web {
+    --edge: 34px;
+  }
+  .web-text {
+    display: none;
+  }
+  .web-list {
+    display: grid;
+    margin-top: -14px;
   }
 }
 
-/* ---- The PDF's copy (lib/pdf/cvPdf.ts): A4 wide (794 px), light, still, two columns ---- */
+/* ---- The PDF's copy (lib/pdf/cvPdf.ts): A4 wide (794 px), in the theme in use, still, two columns ---- */
 
+/* The light one is on white paper. */
+:root[data-theme='light'] .cv-print {
+  --qp-paper: #fff;
+}
 .cv-paper.cv-print {
   width: 794px;
   border: 0;
   border-radius: 0;
-  background: #fff;
+  background: var(--qp-paper);
   box-shadow: none;
 }
 .cv-print,
@@ -853,28 +1414,72 @@ button.cv-work-item:hover {
   transition: none !important;
 }
 .cv-print .cv-head {
-  gap: 16px 28px;
-  padding: 36px 36px 22px;
+  padding: 0 36px 20px;
 }
-.cv-print .cv-photo,
-.cv-print .cv-photo-img {
-  width: 132px;
-  height: 132px;
+.cv-print .cv-cover {
+  height: 118px;
+  margin-inline: -36px;
 }
-.cv-print .cv-photo-img {
-  box-shadow:
-    0 0 0 4px #fff,
-    0 8px 22px rgb(0 0 0 / 0.18);
+.cv-print .cv-id {
+  gap: 16px 26px;
+}
+.cv-print .cv-work {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.cv-print .cv-work-item {
+  gap: 10px;
+  padding: 9px 10px;
+}
+.cv-print .cv-work-logo {
+  width: 38px;
+  height: 38px;
+}
+.cv-print .cv-photo {
+  width: 146px;
+  height: 146px;
+  margin-top: -76px;
 }
 .cv-print .cv-name {
   font-size: 34px;
 }
+.cv-print .cv-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 36px 22px;
+}
+.cv-print .cv-stat {
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  padding: 9px 12px;
+}
+.cv-print .cv-stat-icon {
+  grid-row: 1 / 3;
+  margin: 0;
+}
+.cv-print .cv-stat dd {
+  grid-column: 2;
+  align-self: end;
+  font-size: 17px;
+}
+.cv-print .cv-stat dt {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+}
 .cv-print .cv-cols {
   grid-template-columns: 270px minmax(0, 1fr);
+}
+.cv-print .cv-cols.is-single {
+  grid-template-columns: minmax(0, 1fr);
 }
 .cv-print .cv-main {
   gap: 26px;
   padding: 24px 36px 32px 28px;
+}
+.cv-print .cv-cols.is-single .cv-main {
+  padding-left: 36px;
 }
 .cv-print .cv-aside {
   gap: 26px;
@@ -882,4 +1487,22 @@ button.cv-work-item:hover {
 }
 .cv-print .chart-plot {
   height: 104px;
+}
+.cv-print .cv-pictures.has-1 button {
+  height: 240px;
+}
+.cv-print .cv-pictures.has-2 button {
+  height: 170px;
+}
+.cv-print .cv-pictures.has-3 {
+  grid-template-rows: repeat(2, 122px);
+}
+.cv-print .web {
+  --edge: 122px;
+}
+.cv-print .web-text {
+  width: 92px;
+}
+.cv-print .web-node.is-both .web-text {
+  width: 108px;
 }

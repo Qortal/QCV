@@ -20,6 +20,16 @@ export type RawTx = {
 
 export type NameEvent = { name: string; at: number; how: 'registered' | 'renamed' | 'bought' };
 
+/** Another account it traded payments with: how many payments, and how many each way. */
+export type Peer = { address: string; count: number; received: number; sent: number };
+
+/** Who paid whom: it received only, it sent only, or both. */
+export type Side = 'in' | 'out' | 'both';
+
+export function sideOf(peer: Peer): Side {
+  return peer.received && peer.sent ? 'both' : peer.received ? 'in' : 'out';
+}
+
 /** What an account's transactions say, counted as they are read. */
 export type History = {
   /** Transactions the account made itself. */
@@ -35,7 +45,9 @@ export type History = {
   /** The oldest transaction read, by the account or to it. */
   oldest: number | null;
   /** Accounts it paid or was paid by, the most often first. */
-  peers: { address: string; count: number }[];
+  peers: Peer[];
+  /** How many accounts on each side (a saved copy keeps only the first `peers` of each). */
+  peerTotals: Record<Side, number>;
   names: NameEvent[];
   groupsStarted: { name: string; at: number }[];
   /** The last time it was made an admin of the MINTER group. */
@@ -69,7 +81,7 @@ function isPerson(address: string | null | undefined): address is string {
 export class HistoryCounter {
   private readonly seen = new Set<string>();
   private readonly days = new Set<number>();
-  private readonly peerCounts = new Map<string, number>();
+  private readonly peers = new Map<string, Peer>();
   private readonly months = new Map<number, number>();
   private readonly families: Partial<Record<Family, number>> = {};
   private readonly names: NameEvent[] = [];
@@ -95,7 +107,13 @@ export class HistoryCounter {
     if (tx.type === 'ADD_GROUP_ADMIN' && tx.groupId === MINTER_GROUP && tx.member === this.address && took) {
       this.minterAdminAt = Math.max(this.minterAdminAt ?? 0, at);
     }
-    for (const peer of this.peersOf(tx)) this.peerCounts.set(peer, (this.peerCounts.get(peer) ?? 0) + 1);
+    const way = tx.creatorAddress === this.address ? 'sent' : 'received';
+    for (const address of this.peersOf(tx)) {
+      const peer = this.peers.get(address) ?? { address, count: 0, received: 0, sent: 0 };
+      peer.count += 1;
+      peer[way] += 1;
+      this.peers.set(address, peer);
+    }
 
     if (tx.creatorAddress !== this.address) return;
     this.made += 1;
@@ -127,6 +145,11 @@ export class HistoryCounter {
   }
 
   result(): History {
+    const peers = [...this.peers.values()]
+      .map((p) => ({ ...p }))
+      .sort((a, b) => b.count - a.count || a.address.localeCompare(b.address));
+    const peerTotals: Record<Side, number> = { in: 0, out: 0, both: 0 };
+    for (const peer of peers) peerTotals[sideOf(peer)] += 1;
     return {
       made: this.made,
       families: { ...this.families },
@@ -134,9 +157,8 @@ export class HistoryCounter {
       activeDays: this.days.size,
       lastActive: this.lastActive,
       oldest: this.oldest,
-      peers: [...this.peerCounts]
-        .map(([address, count]) => ({ address, count }))
-        .sort((a, b) => b.count - a.count || a.address.localeCompare(b.address)),
+      peers,
+      peerTotals,
       names: [...this.names],
       groupsStarted: [...this.groupsStarted],
       minterAdminAt: this.minterAdminAt,

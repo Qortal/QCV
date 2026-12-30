@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canNominate } from './minters';
-import { cleanAbout, parseRecord, publishPin, publishUnpin, readPin, readPins } from './pins';
+import type { Snapshot } from './cv/snapshot';
+import { imageSrc, pictureOf } from './images';
+import { cleanAbout, parseRecord, publishPin, publishUnpin, readPin, readPins, recordOf, type PinContent } from './pins';
 
 // Its own addresses in each test: primary names are kept for the visit.
 const A = (tag: string) => `Q${tag}`.padEnd(34, '1');
@@ -13,10 +15,13 @@ const record = (address: string, over: object = {}) => ({
   ...over,
 });
 
+const content = (about: string, more: Partial<PinContent> = {}): PinContent => ({ about, links: [], pictures: [], saved: null, ...more });
+
 /** The node: names' owners' primary names, and what each name published. */
 let primary: Record<string, string>;
 let published: Record<string, unknown>;
-let sent: { name: string; identifier: string; service: string; data64: string }[];
+type Sent = { action?: string; name: string; identifier: string; service: string; data64: string; resources?: Sent[] };
+let sent: Sent[];
 
 beforeEach(() => {
   primary = {};
@@ -81,7 +86,7 @@ describe('publishing', () => {
   it('pins under the primary name and shows it before the node lists it', async () => {
     const me = A('six');
     primary = { [me]: 'gus' };
-    await publishPin('gus', me, '  Hi, I’m Gus 🌱\n\n\n\nI fix bikes. ', null);
+    await publishPin('gus', me, content('  Hi, I’m Gus 🌱\n\n\n\nI fix bikes. '), null);
     expect(sent[0]).toMatchObject({ action: 'PUBLISH_QDN_RESOURCE', name: 'gus', service: 'JSON', identifier: 'qcv-cv' });
     expect(body(0)).toMatchObject({ schema: 'qcv-pinned-cv-v1', address: me, about: 'Hi, I’m Gus 🌱\n\nI fix bikes.' });
     expect((await readPins()).pins).toMatchObject([{ name: 'gus', address: me }]);
@@ -92,7 +97,7 @@ describe('publishing', () => {
     primary = { [me]: 'hal' };
     published = { hal: record(me) };
     const before = await readPin(me);
-    const after = await publishPin('hal', me, 'New words', before);
+    const after = await publishPin('hal', me, content('New words'), before);
     expect(after).toMatchObject({ about: 'New words', pinnedAt: 100 });
     expect((await readPin(me))?.about).toBe('New words');
     await publishUnpin('hal', me);
@@ -101,13 +106,72 @@ describe('publishing', () => {
     expect((await readPins()).pins).toEqual([]);
   });
 
+  it('publishes new pictures and the pin in one go, and shows them at once', async () => {
+    const me = A('nine');
+    primary = { [me]: 'joy' };
+    const pictures = [
+      { slot: 1, at: 50, text: 'My  workshop' },
+      { slot: 3, at: 1, text: '' },
+    ];
+    const pin = await publishPin(
+      'joy',
+      me,
+      content('Hi', { pictures, links: [{ title: 'Shop', url: 'example.org' }] }),
+      null,
+      [{ slot: 3, dataUrl: 'data:image/webp;base64,QUJD' }],
+    );
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.resources!.map((r) => `${r.service} ${r.identifier}`)).toEqual(['IMAGE qcv-picture-3', 'JSON qcv-cv']);
+    expect(sent[0]!.resources![0]!.data64).toBe('QUJD');
+    expect(pin.links).toEqual([{ title: 'Shop', url: 'https://example.org/' }]);
+    // The one that was there keeps its date, so nobody loads it again.
+    expect(pin.pictures[0]).toEqual({ slot: 1, at: 50, text: 'My workshop' });
+    expect(pin.pictures[1]!.at).toBe(pin.updatedAt);
+    expect(imageSrc(pictureOf('joy', 3, pin.updatedAt))).toBe('data:image/webp;base64,QUJD');
+    expect((await readPin(me))?.pictures).toHaveLength(2);
+  });
+
   it('keeps nothing when Hub says no', async () => {
     vi.stubGlobal('qortalRequest', () => Promise.reject(new Error('User declined request')));
     const me = A('eight');
     primary = { [me]: 'ida' };
-    await expect(publishPin('ida', me, 'x', null)).rejects.toThrow('declined');
+    await expect(publishPin('ida', me, content('x'), null)).rejects.toThrow('declined');
     expect(await readPin(me)).toBeNull();
   });
+});
+
+it('reads a pin from before there were pictures, links and saved copies', () => {
+  expect(parseRecord(record('Q1'))).toMatchObject({ about: 'I grow tomatoes.', links: [], pictures: [], saved: null });
+});
+
+it('fits a record in what a node takes, whoever it is for', () => {
+  const many = <T>(n: number, of: (i: number) => T) => Array.from({ length: n }, (_, i) => of(i));
+  const saved: Snapshot = {
+    at: 1_798_000_000_000,
+    firstSeen: 1_598_000_000_000,
+    capped: true,
+    history: {
+      made: 20_000,
+      families: { publishing: 19_000, payments: 1_000 },
+      months: new Map(many(80, (i) => [24_240 + i, 12_345])),
+      activeDays: 2_000,
+      lastActive: 1_798_000_000_000,
+      oldest: 1_598_000_000_000,
+      peers: many(900, (i) => ({ address: A(`peer${'abcdefghij'[i % 10]}${'klmnopqrst'[Math.floor(i / 10) % 10]}`), count: 9, received: i % 3, sent: (i + 1) % 3 })),
+      peerTotals: { in: 300, out: 300, both: 300 },
+      names: [],
+      groupsStarted: many(200, (i) => ({ name: '🌱'.repeat(20), at: i + 1 })),
+      minterAdminAt: null,
+    },
+    work: { sites: many(300, (i) => ({ kind: 'Q-App', name: `${'ü'.repeat(35)}${i}`, since: 1_798_000_000_000 })), apps: [], total: 300 },
+  };
+  const links = many(6, (i) => ({ title: '漢'.repeat(60), url: `https://example.org/${i}${'x'.repeat(270)}` }));
+  const body = recordOf('ada', A('ten'), content('漢'.repeat(1_000), { links, saved }), { pinnedAt: 1, updatedAt: 1 }, null);
+  expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThanOrEqual(25_000);
+  const read = parseRecord(JSON.parse(JSON.stringify(body)))!;
+  expect(read.about).toHaveLength(1_000);
+  expect(read.saved?.work.total).toBe(300);
+  expect(read.saved?.history.peerTotals).toEqual({ in: 300, out: 300, both: 300 });
 });
 
 it('reads only its own records, and never trusts their shape', () => {

@@ -1,33 +1,28 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type MouseEvent,
-  type ReactNode,
-} from 'react';
-import { useCv, type Cv, type PartState } from '../lib/cv/load';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { snapshotOf, useCv, type Cv, type PartState } from '../lib/cv/load';
 import { experienceOf, profileOf, skillsOf } from '../lib/cv/profile';
-import { workCount, type AppWork, type Site } from '../lib/cv/work';
+import { workLink, type AppWork, type Site } from '../lib/cv/work';
 import { cx } from '../lib/cx';
-import { agoWords, daysSince, formatCount, formatDate, formatMonth, plural, shortAddress } from '../lib/format';
+import { formatDate, shortAddress } from '../lib/format';
 import { canAskHub, copyText, errorText, isDecline, openInHub, saveFile } from '../lib/hub';
-import { canNominate, nominateLink, type Viewer } from '../lib/minters';
-import { usePrimaryName } from '../lib/names';
-import { readPin, type PinnedCv } from '../lib/pins';
-import { hrefOf, navigate, shareLink, whoFor } from '../lib/router';
+import { avatarOf, letterTile, NO_AVATAR, pictureOf } from '../lib/images';
+import { canNominate, explorerLink, nominateLink, type Viewer } from '../lib/minters';
+import type { CvPicture } from '../lib/pictures';
+import { publishPin, readPin, type PinnedCv } from '../lib/pins';
+import { shareLink, whoFor } from '../lib/router';
 import { ActivityChart } from './ActivityChart';
-import { Avatar } from './Avatar';
+import { QdnImage } from './Avatar';
 import { ChooseSections } from './ChooseSections';
+import { ConnectionsWeb } from './ConnectionsWeb';
+import { CvHead, CvStats } from './CvHead';
+import { AboutText, GroupRow, InkLine, Shown, Skills, Timeline, WorkTile } from './CvParts';
 import { Icon } from './Icon';
-import { Name } from './Name';
+import { LinkCard } from './LinkCard';
 import { PhotoView } from './PhotoView';
 import { PinDialog } from './PinDialog';
 import type { SectionId } from './sections';
 import { useToast } from './toastContext';
+import { WorkList } from './WorkList';
 
 type Props = {
   address: string;
@@ -36,20 +31,29 @@ type Props = {
   onHide: (hidden: ReadonlySet<SectionId>) => void;
 };
 
+const ownGroups = (cv: Cv) => cv.groups?.filter((g) => g.owner).map((g) => g.name) ?? null;
+
 /** An account's CV. Give it the address as its key: each account starts afresh. */
 export function CvSheet({ address, viewer, hidden, onHide }: Props) {
   const mine = viewer?.address === address;
-  const { cv, loading, failed, retry } = useCv(address);
-  const { name, parts, standing, history, firstSeen, groups, work, capped } = cv;
+  const [pin, setPin] = useState<PinnedCv | null | 'reading' | 'failed'>('reading');
+  const pinned = typeof pin === 'object' ? pin : null;
+  const read = useCv(address, pin === 'reading' ? 'reading' : (pinned?.saved ?? null));
+  const { cv, loading, failed, savedAt, refreshing, retry, readNow, fresh } = read;
+  // What was read just now is already the copy others see: nothing to save.
+  const justSaved = Boolean(mine && fresh?.readAt && pinned?.saved && pinned.saved.at >= fresh.readAt);
+  const shownAt = justSaved ? pinned!.saved!.at : savedAt;
+  const { name, parts, history, groups, work } = cv;
   const label = name || shortAddress(address);
   const toast = useToast();
   const ids = useId();
   const paperRef = useRef<HTMLElement>(null);
   const photoRef = useRef<HTMLButtonElement>(null);
-  const [photoOpen, setPhotoOpen] = useState(false);
-  const [pin, setPin] = useState<PinnedCv | null | 'reading' | 'failed'>('reading');
+  const [photo, setPhoto] = useState<'avatar' | CvPicture | null>(null);
+  const [items, setItems] = useState<AppWork | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
   const [pdfStep, setPdfStep] = useState<'making' | 'saving' | null>(null);
+  const [saveStep, setSaveStep] = useState<'reading' | 'hub' | null>(null);
 
   useEffect(() => {
     document.title = `${label} · QCV`;
@@ -61,33 +65,45 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
   useEffect(() => {
     const ctl = new AbortController();
     readPin(address, ctl.signal)
-      .then((found) => setPin(found))
+      .then((found) => {
+        if (!ctl.signal.aborted) setPin(found);
+      })
       .catch(() => {
         if (!ctl.signal.aborted) setPin('failed');
       });
     return () => ctl.abort();
   }, [address]);
-  const pinned = typeof pin === 'object' ? pin : null;
 
   const profile = useMemo(() => profileOf(cv), [cv]);
   const steps = useMemo(() => experienceOf(cv), [cv]);
   const skills = useMemo(() => (history ? skillsOf(history) : []), [history]);
-  const works = [...(work?.sites ?? []), ...(work?.apps ?? [])];
+  // Their own Q-Apps, then what they made with other people's, then websites.
+  const works: (Site | AppWork)[] = [
+    ...(work?.sites.filter((s) => s.kind === 'Q-App') ?? []),
+    ...(work?.apps ?? []),
+    ...(work?.sites.filter((s) => s.kind === 'website') ?? []),
+  ];
+  const links = pinned?.links ?? [];
+  const pictures = pinned?.pictures ?? [];
 
-  const role = standing?.minterAdmin ? 'Minter Admin' : standing?.minter ? 'Minter' : 'Qortal account';
-  const headline = [
-    standing ? `Level ${standing.level}` : '',
-    standing?.blocksMinted ? `${formatCount(standing.blocksMinted)} blocks minted` : '',
-    firstSeen ? `On Qortal since ${formatMonth(firstSeen)}` : '',
-  ].filter(Boolean);
+  const copy = useCallback(
+    (text: string, done: string) =>
+      void copyText(text).then((ok) => (ok ? toast(done) : toast('Couldn’t copy it.', 'error'))),
+    [toast],
+  );
 
-  const copy = (text: string, done: string) =>
-    void copyText(text).then((ok) => (ok ? toast(done) : toast('Couldn’t copy it.', 'error')));
-
-  const open = (link: string) =>
+  const openLink = (link: string) =>
     void openInHub(link).catch((e: unknown) => {
       if (!isDecline(e)) toast(`Couldn’t open it: ${errorText(e)}`, 'error');
     });
+  const open = canAskHub() ? openLink : null;
+
+  const openWork = (w: Site | AppWork): (() => void) | null => {
+    if ('kind' in w) return open && (() => open(`qortal://${w.kind === 'Q-App' ? 'APP' : 'WEBSITE'}/${w.name}`));
+    const link = workLink(w);
+    // No page for a person in that app: what they made is listed here.
+    return link ? open && (() => open(link)) : () => setItems(w);
+  };
 
   const savePdf = async () => {
     const paper = paperRef.current;
@@ -95,7 +111,7 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
     setPdfStep('making');
     try {
       const { cvPdfFilename, makeCvPdf } = await import('../lib/pdf/cvPdf');
-      const pdf = await makeCvPdf(paper, { label, address });
+      const pdf = await makeCvPdf(paper, { label, address, savedAt });
       const filename = cvPdfFilename(label);
       setPdfStep('saving');
       if (await saveFile(pdf, filename)) toast(`Saved “${filename}”.`);
@@ -106,13 +122,44 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
     }
   };
 
+  /** Publishes the pin again with this copy of the CV in it. */
+  const saveCopy = useCallback(
+    async (from: Cv) => {
+      if (!pinned) return;
+      setSaveStep('hub');
+      try {
+        setPin(await publishPin(from.name, address, { ...pinned, saved: snapshotOf(from) }, pinned, [], ownGroups(from)));
+        toast('Saved. Others see this version in a few minutes.');
+      } catch (e) {
+        if (!isDecline(e)) toast(`Couldn’t save it: ${errorText(e)}`, 'error');
+      } finally {
+        setSaveStep(null);
+      }
+    },
+    [address, pinned, toast],
+  );
+  const update = () => {
+    if (fresh) {
+      void saveCopy(fresh);
+      return;
+    }
+    setSaveStep('reading');
+    readNow();
+  };
+  // The new read is in: on to Hub with it.
+  useEffect(() => {
+    if (saveStep !== 'reading') return;
+    if (fresh && cv.named && parts.groups !== 'reading') void saveCopy(fresh);
+    else if (failed) setSaveStep(null);
+  }, [saveStep, fresh, failed, cv.named, parts.groups, saveCopy]);
+
   const closePhoto = useCallback(() => {
-    setPhotoOpen(false);
+    setPhoto(null);
     photoRef.current?.focus({ preventScroll: true });
   }, []);
 
-  const section = (id: string, title: string, state: PartState, body: () => ReactNode, wait = 3) => (
-    <section className="cv-section" aria-labelledby={`${ids}-${id}`} hidden={hidden.has(id as SectionId)}>
+  const section = (id: SectionId, title: string, state: PartState, body: () => ReactNode, wait = 3) => (
+    <section className={`cv-section is-${id}`} aria-labelledby={`${ids}-${id}`} hidden={hidden.has(id)}>
       <h2 className="cv-section-title" id={`${ids}-${id}`}>
         {title}
       </h2>
@@ -132,98 +179,99 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
 
   // The profile and the experience draw on every part: they wait for all of them, then say what was read.
   const overall: PartState = loading ? 'reading' : Object.values(parts).every((p) => p === 'failed') ? 'failed' : 'done';
-  const now = history?.lastActive != null && daysSince(history.lastActive) <= 30;
-  const atLeast = capped ? '+' : '';
+  const absent: SectionId[] = [
+    ...(pinned?.about ? [] : ['about' as const]),
+    ...(pictures.length ? [] : ['pictures' as const]),
+    ...(links.length ? [] : ['links' as const]),
+  ];
+  const aside = (['links', 'skills', 'groups'] as const).some((id) => !hidden.has(id) && !absent.includes(id));
 
   return (
     <>
       <article ref={paperRef} className="cv-paper" aria-busy={loading || undefined}>
-        <header className="cv-head">
-          {name ? (
+        <CvHead
+          cv={cv}
+          label={label}
+          loading={loading}
+          photoRef={photoRef}
+          onPhoto={() => setPhoto('avatar')}
+          onCopyAddress={() => copy(address, 'Address copied.')}
+          onExplorer={open && (() => open(explorerLink(address)))}
+        >
+          <div className="cv-actions">
             <button
-              ref={photoRef}
               type="button"
-              className={cx('cv-photo', loading ? 'is-loading' : 'is-ready')}
-              onClick={() => setPhotoOpen(true)}
-              aria-label={`Show ${name}'s avatar full screen`}
+              className="btn btn-primary"
+              onClick={() => void savePdf()}
+              disabled={loading || overall === 'failed' || pdfStep !== null}
             >
-              <Avatar name={name} size={168} className="cv-photo-img" />
+              <Icon name="download" />
+              {pdfStep === 'making' ? 'Making the PDF…' : pdfStep === 'saving' ? 'Saving the PDF…' : 'Save as PDF'}
             </button>
-          ) : (
-            <span className={cx('cv-photo', loading ? 'is-loading' : 'is-ready')}>
-              <Avatar name="" size={168} className="cv-photo-img" />
-            </span>
-          )}
-          <div className="cv-head-text">
-            <p className="cv-role">{role}</p>
-            <h1 className="cv-name">
-              <Name>{label}</Name>
-            </h1>
-            {headline.length ? (
-              <p className="cv-headline">{headline.join(' · ')}</p>
-            ) : loading ? (
-              <span className="skeleton cv-headline-wait" style={{ width: '60%' }} />
+            {/* Only once it is known whether there is a pin: pinning over one that wasn't read would lose its words. */}
+            {mine && name && typeof pin === 'object' ? (
+              <button type="button" className="btn btn-outlined" onClick={() => setPinOpen(true)} disabled={loading || saveStep !== null}>
+                <Icon name="pin" />
+                {pinned ? 'Edit my pinned CV' : 'Pin my CV'}
+              </button>
             ) : null}
-            <p className="cv-contact">
-              <span className="mono cv-address" title={address}>
-                {address}
-              </span>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label="Copy the address"
-                title="Copy the address"
-                onClick={() => copy(address, 'Address copied.')}
-              >
-                <Icon name="copy" size={16} />
+            {pinned && cv.standing && !cv.standing.minter && canNominate(viewer) ? (
+              <button type="button" className="btn btn-outlined" onClick={() => openLink(nominateLink(address))}>
+                <Icon name="open" />
+                Nominate
               </button>
-            </p>
-            <div className="cv-actions">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void savePdf()}
-                disabled={loading || overall === 'failed' || pdfStep !== null}
-              >
-                <Icon name="download" />
-                {pdfStep === 'making' ? 'Making the PDF…' : pdfStep === 'saving' ? 'Saving the PDF…' : 'Save as PDF'}
-              </button>
-              {/* Only once it is known whether there is a pin: pinning over one that wasn't read would lose its words. */}
-              {mine && name && typeof pin === 'object' ? (
-                <button type="button" className="btn btn-outlined" onClick={() => setPinOpen(true)}>
-                  <Icon name="pin" />
-                  {pinned ? 'Edit my pinned CV' : 'Pin my CV'}
-                </button>
-              ) : null}
-              {pinned && standing && !standing.minter && canNominate(viewer) ? (
-                <button type="button" className="btn btn-outlined" onClick={() => open(nominateLink(address))}>
-                  <Icon name="open" />
-                  Nominate
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="btn btn-outlined"
-                onClick={() => copy(shareLink(whoFor(name, address)), 'Link copied. It opens this CV in Hub.')}
-              >
-                <Icon name="link" />
-                Copy link
-              </button>
-              {name && !mine && canAskHub() ? (
-                <button type="button" className="btn btn-text" onClick={() => open(`qortal://APP/Q-Mail/to/${encodeURIComponent(name)}`)}>
-                  <Icon name="mail" />
-                  Q-Mail
-                </button>
-              ) : null}
-              <ChooseSections hidden={hidden} onChange={onHide} />
-            </div>
-            {mine && cv.named && !name ? (
-              <p className="cv-muted cv-screen">You need a registered name to pin your CV. You can get one in Hub.</p>
             ) : null}
+            <button
+              type="button"
+              className="btn btn-outlined"
+              onClick={() => copy(shareLink(whoFor(name, address)), 'Link copied. It opens this CV in Hub.')}
+            >
+              <Icon name="link" />
+              Copy link
+            </button>
+            {name && !mine && open ? (
+              <button type="button" className="btn btn-text" onClick={() => open(`qortal://APP/Q-Mail/to/${encodeURIComponent(name)}`)}>
+                <Icon name="mail" />
+                Q-Mail
+              </button>
+            ) : null}
+            <ChooseSections hidden={hidden} absent={absent} onChange={onHide} />
           </div>
-        </header>
+          {mine && cv.named && !name ? (
+            <p className="cv-muted cv-screen">You need a registered name to pin your CV. You can get one in Hub.</p>
+          ) : null}
+        </CvHead>
 
-        <InkLine cv={cv} loading={loading} />
+        <CvStats cv={cv} />
+
+        {/* A CV that opens from its saved copy, and what its owner or a reader can do about its age. */}
+        {pinned && !loading && (shownAt || (mine && fresh)) ? (
+          <div className="cv-saved cv-screen">
+            <Icon name="history" size={18} />
+            <p>
+              {shownAt
+                ? mine
+                  ? `This is the copy you saved on ${formatDate(shownAt)}. It’s what others see.`
+                  : `Saved by ${label} on ${formatDate(shownAt)}. Level, blocks minted and groups are from now.`
+                : pinned.saved
+                  ? `This is your CV now. Others see the copy from ${formatDate(pinned.saved.at)}.`
+                  : 'Your pinned CV has no saved copy yet. Save this one and it opens at once for everyone.'}
+            </p>
+            {justSaved ? null : mine ? (
+              <button type="button" className="btn btn-outlined" onClick={update} disabled={saveStep !== null}>
+                <Icon name="refresh" />
+                {saveStep === 'reading' ? 'Reading it again…' : saveStep === 'hub' ? 'Waiting for Hub…' : savedAt ? 'Update it' : 'Save this version'}
+              </button>
+            ) : (
+              <button type="button" className="btn btn-text" onClick={readNow} disabled={refreshing}>
+                <Icon name="refresh" />
+                {refreshing ? 'Reading it again…' : 'Read it again now'}
+              </button>
+            )}
+          </div>
+        ) : null}
+
+        <InkLine cv={refreshing ? read.progress : cv} busy={loading || refreshing} />
 
         {failed ? (
           <div className="cv-failed" role="alert">
@@ -238,18 +286,37 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
           </div>
         ) : null}
 
-        <div className="cv-cols">
+        <div className={cx('cv-cols', !aside && 'is-single')}>
           <div className="cv-main">
             {pinned?.about
               ? section('about', 'About', 'done', () => (
                   <>
-                    <div className="cv-about">{aboutLines(pinned.about)}</div>
+                    <AboutText text={pinned.about} />
                     <p className="cv-more">In their own words. Pinned {formatDate(pinned.pinnedAt)}.</p>
                   </>
                 ))
               : pin === 'failed'
                 ? section('about', 'About', 'failed', () => null)
                 : null}
+            {pictures.length
+              ? section('pictures', 'Pictures', 'done', () => (
+                  <ul className={`cv-pictures has-${pictures.length}`}>
+                    {pictures.map((p) => (
+                      <li key={p.slot}>
+                        <button type="button" onClick={() => setPhoto(p)} aria-label={`Show full screen: ${p.text || `picture ${p.slot}`}`}>
+                          <QdnImage
+                            image={pictureOf(pinned!.name, p.slot, p.at)}
+                            stand={PICTURE_WAITING}
+                            alt={p.text}
+                            size={640}
+                          />
+                        </button>
+                        {p.text ? <p>{p.text}</p> : null}
+                      </li>
+                    ))}
+                  </ul>
+                ))
+              : null}
             {section(
               'profile',
               'Profile',
@@ -264,32 +331,7 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
               'Experience',
               overall,
               () =>
-                steps.length ? (
-                  <>
-                    {firstSeen && history?.lastActive ? (
-                      <p className="cv-tenure">
-                        <Icon name="history" size={16} />
-                        On Qortal {formatMonth(firstSeen)} – {now ? 'now' : formatMonth(history.lastActive)}
-                      </p>
-                    ) : null}
-                    <ol className="cv-timeline">
-                      {steps.map((s, i) => (
-                        <li key={s.key} className={cx('cv-tl-item', `is-${s.tone}`)} style={{ '--cv-j': i } as CSSProperties}>
-                          <time className="cv-tl-when" dateTime={new Date(s.at).toISOString()} title={formatDate(s.at)}>
-                            {formatMonth(s.at)}
-                          </time>
-                          <span className="cv-tl-dot" aria-hidden />
-                          <span className="cv-tl-what">
-                            <strong>{s.title}</strong>
-                            {s.detail ? <span>{s.detail}</span> : null}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                  </>
-                ) : (
-                  <p className="cv-muted">{failed ? 'Not read.' : 'Nothing on record yet.'}</p>
-                ),
+                steps.length ? <Timeline steps={steps} /> : <p className="cv-muted">{failed ? 'Not read.' : 'Nothing on record yet.'}</p>,
               5,
             )}
             {section('activity', 'Activity', parts.history, () =>
@@ -301,14 +343,8 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
             )}
             {section('work', 'Work on QDN', parts.work, () =>
               works.length ? (
-                <Shown items={works} max={8} className="cv-work" more={(n) => `Show ${n} more`}>
-                  {(w) =>
-                    'app' in w ? (
-                      <WorkItem key={w.app} work={w} />
-                    ) : (
-                      <SiteItem key={`${w.kind}-${w.name}`} site={w} onOpen={canAskHub() ? open : null} />
-                    )
-                  }
+                <Shown items={works} max={10} className="cv-work">
+                  {(w) => <WorkTile key={'kind' in w ? `${w.kind}-${w.name}` : w.app} work={w} onOpen={openWork(w)} />}
                 </Shown>
               ) : (
                 <p className="cv-muted">Nothing published on QDN yet.</p>
@@ -316,89 +352,73 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
             )}
             {section('connections', 'Connections', parts.history, () =>
               history?.peers.length ? (
-                <ul className="cv-peers">
-                  {history.peers.slice(0, 6).map((p) => (
-                    <li key={p.address}>
-                      <Peer address={p.address} count={p.count} />
-                    </li>
-                  ))}
-                </ul>
+                <ConnectionsWeb history={history} name={name} label={label} />
               ) : (
                 <p className="cv-muted">No payments with other accounts yet.</p>
               ),
             )}
           </div>
 
-          <aside className="cv-aside" aria-label="Details">
-            <section className="cv-section" aria-labelledby={`${ids}-details`}>
-              <h2 className="cv-section-title" id={`${ids}-details`}>
-                Details
-              </h2>
-              <dl className="cv-details">
-                <Detail k="Level" state={parts.account} v={standing ? String(standing.level) : ''} />
-                <Detail k="Blocks minted" state={parts.account} v={standing ? formatCount(standing.blocksMinted) : ''} />
-                <Detail
-                  k="Transactions"
-                  state={parts.history}
-                  v={history ? `${formatCount(history.made)}${atLeast}` : ''}
-                  title={capped ? 'At least this many: only the newest are read' : undefined}
-                />
-                <Detail k="Active days" state={parts.history} v={history ? `${formatCount(history.activeDays)}${atLeast}` : ''} />
-                <Detail k="First seen" state={parts.history} v={firstSeen ? formatDate(firstSeen) : '–'} />
-                <Detail
-                  k="Last active"
-                  state={parts.history}
-                  v={history?.lastActive ? formatDate(history.lastActive) : '–'}
-                  title={history?.lastActive ? agoWords(history.lastActive) : undefined}
-                />
-                <Detail k="Works on QDN" state={parts.work} v={work ? formatCount(workCount(work)) : ''} />
-                <Detail k="Groups" state={parts.groups} v={groups ? formatCount(groups.length) : ''} />
-              </dl>
-            </section>
-            {section('skills', 'Skills', parts.history, () =>
-              skills.length ? (
-                <ul className="cv-skills">
-                  {skills.map((s, i) => (
-                    <li
-                      key={s.family}
-                      style={{ '--cv-w': `${Math.max(2, (s.share / skills[0]!.share) * 100)}%`, '--cv-j': i } as CSSProperties}
-                      className="cv-skill"
-                    >
-                      <span className="cv-skill-head">
-                        <span>{s.label}</span>
-                        <span className="cv-skill-n" title={plural(s.count, 'transaction')}>
-                          {s.share < 0.005 ? '<1' : Math.round(s.share * 100)}%
-                        </span>
-                      </span>
-                      <span className="cv-skill-bar" aria-hidden>
-                        <span />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="cv-muted">No transactions yet.</p>
-              ),
-            )}
-            {section('groups', 'Groups', parts.groups, () =>
-              groups?.length ? (
-                <Shown items={groups} max={12} className="cv-groups" more={(n) => `Show ${n} more`}>
-                  {(g) => (
-                    <li key={g.id} title={g.owner ? 'Owner' : g.admin ? 'Admin' : undefined}>
-                      {g.name}
-                    </li>
-                  )}
-                </Shown>
-              ) : (
-                <p className="cv-muted">Not in a group yet.</p>
-              ),
-            )}
-          </aside>
+          {aside ? (
+            <aside className="cv-aside" aria-label="Links, skills and groups">
+              {links.length
+                ? section('links', 'Links', 'done', () => (
+                    <ul className="cv-links">
+                      {links.map((l) => (
+                        <li key={l.url}>
+                          <LinkCard link={l} onOpen={open} onCopy={copy} />
+                        </li>
+                      ))}
+                    </ul>
+                  ))
+                : null}
+              {section('skills', 'Skills', parts.history, () =>
+                skills.length ? <Skills skills={skills} /> : <p className="cv-muted">No transactions yet.</p>,
+              )}
+              {section('groups', 'Groups', parts.groups, () =>
+                groups?.length ? (
+                  <Shown items={groups} max={10} className="cv-groups">
+                    {(g) => <GroupRow key={g.id} group={g} />}
+                  </Shown>
+                ) : (
+                  <p className="cv-muted">Not in a group yet.</p>
+                ),
+              )}
+            </aside>
+          ) : null}
         </div>
       </article>
-      {photoOpen && name ? <PhotoView name={name} onClose={closePhoto} /> : null}
+      {photo === 'avatar' ? (
+        <PhotoView
+          image={avatarOf(name)}
+          stand={name ? letterTile(name) : NO_AVATAR}
+          label={`${name}'s avatar`}
+          caption={name}
+          onClose={closePhoto}
+        />
+      ) : photo && pinned ? (
+        <PhotoView
+          image={pictureOf(pinned.name, photo.slot, photo.at)}
+          stand={PICTURE_WAITING}
+          label={photo.text || `${name}'s picture ${photo.slot}`}
+          caption={photo.text}
+          whole
+          onClose={closePhoto}
+        />
+      ) : null}
+      {items && history ? (
+        <WorkList key={items.app} address={address} who={label} work={items} history={history} onOpen={open} onClose={() => setItems(null)} />
+      ) : null}
       {pinOpen ? (
-        <PinDialog name={name} address={address} pin={pinned} onChange={setPin} onClose={() => setPinOpen(false)} />
+        <PinDialog
+          name={name}
+          address={address}
+          pin={pinned}
+          copy={fresh ? snapshotOf(fresh) : (pinned?.saved ?? null)}
+          groups={ownGroups(cv)}
+          onChange={setPin}
+          onClose={() => setPinOpen(false)}
+        />
       ) : null}
       <p className="visually-hidden" role="status">
         {loading ? '' : failed ? `Part of ${label}’s CV couldn’t be read.` : `${label}’s CV is ready.`}
@@ -407,161 +427,8 @@ export function CvSheet({ address, viewer, hidden, onHide }: Props) {
   );
 }
 
-/** Each line its own paragraph (the PDF keeps a paragraph's line breaks as they are here). */
-function aboutLines(about: string): ReactNode {
-  const lines = about.split('\n');
-  return lines.map((line, i) =>
-    line.trim() ? (
-      <p key={i} className={cx(i > 0 && !lines[i - 1]!.trim() && 'is-after-gap')}>
-        {line}
-      </p>
-    ) : null,
-  );
-}
-
-/** A list's first items, and the rest on request. */
-function Shown<T>({
-  items,
-  max,
-  className,
-  more,
-  children,
-}: {
-  items: readonly T[];
-  max: number;
-  className: string;
-  more: (n: number) => string;
-  children: (item: T) => ReactNode;
-}) {
-  const [all, setAll] = useState(false);
-  const rest = items.length - max;
-  return (
-    <>
-      <ul className={className}>{(all ? items : items.slice(0, max)).map(children)}</ul>
-      {rest > 0 ? (
-        <button type="button" className="btn btn-text cv-show" onClick={() => setAll((v) => !v)}>
-          {all ? 'Show fewer' : more(rest)}
-        </button>
-      ) : null}
-    </>
-  );
-}
-
-function Detail({ k, v, state, title }: { k: string; v: string; state: PartState; title?: string }) {
-  return (
-    <div className="cv-detail">
-      <dt>{k}</dt>
-      <dd title={title}>
-        {state === 'done' ? v : state === 'failed' ? <span className="cv-muted">Not read</span> : <span className="skeleton cv-detail-wait" />}
-      </dd>
-    </div>
-  );
-}
-
-function SiteItem({ site, onOpen }: { site: Site; onOpen: ((link: string) => void) | null }) {
-  const body = (
-    <>
-      <Avatar name={site.name} size={28} className="cv-work-logo" />
-      <span className="cv-work-text">
-        <strong>{site.name}</strong>
-        <span>
-          {site.kind === 'Q-App' ? 'Q-App' : 'Website'}
-          {site.since ? ` · since ${formatMonth(site.since)}` : ''}
-        </span>
-      </span>
-    </>
-  );
-  if (!onOpen) {
-    return (
-      <li>
-        <div className="cv-work-item">{body}</div>
-      </li>
-    );
-  }
-  const link = `qortal://${site.kind === 'Q-App' ? 'APP' : 'WEBSITE'}/${site.name}`;
-  return (
-    <li>
-      <button type="button" className="cv-work-item" onClick={() => onOpen(link)} title={`Open ${site.name} in a new tab`}>
-        {body}
-        <Icon name="open" size={16} />
-      </button>
-    </li>
-  );
-}
-
-function WorkItem({ work }: { work: AppWork }) {
-  return (
-    <li>
-      <div className="cv-work-item">
-        <Avatar name={work.logo ?? ''} size={28} className="cv-work-logo" />
-        <span className="cv-work-text">
-          <strong>{plural(work.count, work.one, work.many)}</strong>
-          <span>
-            {work.on}
-            {work.since ? ` · since ${formatMonth(work.since)}` : ''}
-          </span>
-        </span>
-      </div>
-    </li>
-  );
-}
-
-/** Someone the account trades payments with; opens their CV. */
-function Peer({ address, count }: { address: string; count: number }) {
-  const name = usePrimaryName(address) ?? '';
-  const route = { page: 'cv', who: whoFor(name, address) } as const;
-  const onClick = (e: MouseEvent) => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
-    e.preventDefault();
-    navigate(route);
-  };
-  return (
-    <a className="cv-peer" href={hrefOf(route)} onClick={onClick}>
-      <Avatar name={name} size={36} className="cv-peer-avatar" />
-      <span className="cv-peer-text">
-        <span className="cv-peer-name">
-          <Name>{name || shortAddress(address)}</Name>
-        </span>
-        <span className="cv-peer-meta">{plural(count, 'payment')}</span>
-      </span>
-    </a>
-  );
-}
-
-/** The line a pen draws while the account is read; it never goes back, and fades when done. */
-function InkLine({ cv, loading }: { cv: Cv; loading: boolean }) {
-  const [gone, setGone] = useState(!loading);
-  useEffect(() => {
-    if (loading) return;
-    const timer = window.setTimeout(() => setGone(true), 1_100);
-    return () => window.clearTimeout(timer);
-  }, [loading]);
-  if (gone && !loading) return null;
-  const { parts, readTx, readQdn } = cv;
-  const tx = parts.history === 'reading' ? Math.min(30, Math.log10(readTx + 1) * 8) : 42;
-  const qdn = parts.work === 'reading' ? Math.min(30, Math.log10(readQdn + 1) * 8) : 42;
-  const percent = loading ? 6 + tx + qdn : 100;
-  const caption = !loading
-    ? 'Done.'
-    : parts.history === 'reading'
-      ? readTx
-        ? `Reading transactions… ${formatCount(readTx)} so far`
-        : 'Reading transactions…'
-      : readQdn
-        ? `Reading what they publish on QDN… ${formatCount(readQdn)} found`
-        : 'Reading what they publish on QDN…';
-  return (
-    <div className={cx('cv-ink', !loading && 'is-done')} aria-hidden>
-      <div className="cv-ink-track">
-        <div className="cv-ink-line" style={{ width: `${percent}%` }}>
-          <svg className="cv-ink-nib" viewBox="0 0 24 24" width="22" height="22">
-            <path d="M2 22 7.5 11.2 17 3.6a2 2 0 0 1 2.8.1l.5.5a2 2 0 0 1 .1 2.8L12.8 16.5Z" fill="currentColor" />
-            <path d="M2 22 9.6 14.4" stroke="var(--qp-paper)" strokeWidth="1.3" strokeLinecap="round" />
-            <circle cx="10.6" cy="13.4" r="1.5" fill="var(--qp-paper)" />
-          </svg>
-        </div>
-      </div>
-      <p className="cv-ink-caption">{caption}</p>
-    </div>
-  );
-}
+/** Until a picture arrives. */
+const PICTURE_WAITING = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 40"><rect width="64" height="40" fill="#8a94a6" opacity=".28"/>' +
+    '<path d="M22 28h20l-6.4-8.6-5 6.4-3.4-4z" fill="#8a94a6"/><circle cx="25" cy="15" r="2.4" fill="#8a94a6"/></svg>',
+)}`;

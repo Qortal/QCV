@@ -1,0 +1,77 @@
+import { expect, it } from 'vitest';
+import { packSnapshot, parseSnapshot, type Snapshot } from './snapshot';
+
+const ADA = 'QAda111111111111111111111111111111';
+const BEN = 'QBen111111111111111111111111111111';
+const DAY = 86_400_000;
+const NOW = Date.UTC(2026, 5, 15);
+
+const snapshot: Snapshot = {
+  at: NOW,
+  firstSeen: NOW - 900 * DAY,
+  capped: false,
+  history: {
+    made: 1_200,
+    families: { publishing: 900, payments: 300 },
+    months: new Map([[24_314, 700], [24_315, 500]]),
+    activeDays: 80,
+    lastActive: NOW,
+    oldest: NOW - 900 * DAY,
+    peers: [
+      { address: ADA, count: 5, received: 2, sent: 3 },
+      { address: BEN, count: 2, received: 0, sent: 2 },
+    ],
+    peerTotals: { in: 0, out: 1, both: 1 },
+    names: [{ name: 'ada', at: NOW - 800 * DAY, how: 'registered' }],
+    groupsStarted: [{ name: 'Readers', at: NOW - 100 * DAY }],
+    minterAdminAt: null,
+  },
+  work: {
+    sites: [{ kind: 'Q-App', name: 'Q-Ada', since: NOW - 50 * DAY }],
+    apps: [{ app: 'Q-Tube', on: 'Q-Tube', logo: 'Q-Tube', one: 'video', many: 'videos', count: 14, since: 5, latest: 9, name: 'ada' }],
+    total: 15,
+  },
+};
+const published = (s = snapshot) => JSON.parse(JSON.stringify(packSnapshot(s, 'ada', ['Readers']))) as Record<string, unknown>;
+
+it('comes back as it was saved', () => {
+  expect(parseSnapshot(published())).toEqual(snapshot);
+});
+
+it('leaves out what a CV doesn’t show: other names, and groups it no longer owns', () => {
+  const more = {
+    ...snapshot,
+    history: { ...snapshot.history, names: [...snapshot.history.names, { name: 'old-name', at: 5, how: 'registered' as const }] },
+  };
+  expect(JSON.stringify(packSnapshot(more, 'ada', []))).not.toMatch(/old-name|Readers/);
+});
+
+it('is nothing without a copy, or with something else in its place', () => {
+  expect([undefined, null, 'x', 7, [], {}, { at: 'now' }].map(parseSnapshot)).toEqual(Array(7).fill(null));
+});
+
+it('takes nothing in it on trust', () => {
+  const read = parseSnapshot({
+    ...published(),
+    made: -5,
+    families: { publishing: 'lots', constructor: 9, payments: 4 },
+    months: [[1, 5], [24_315, 5], [9_999_999, 5], ['x', 5], 7],
+    peers: [['not an address', 1, 1, 2], [ADA, -4, 'x', 9], [BEN, 0, 3, 1]],
+    peerTotals: 'none',
+    sites: [['app', { a: 1 }, 5], ['app', 'Q-Ada\u202e', 'x']],
+    apps: [['Not an app', 5, 1, 1, 'ada'], ['Torq', 2, 1, 1, 7]],
+    works: null,
+    name: { name: 5 },
+    started: [[{}, 1]],
+  })!;
+  expect(read.history.made).toBe(0);
+  expect(read.history.families).toEqual({ payments: 4 });
+  expect([...read.history.months]).toEqual([[24_315, 5]]);
+  expect(read.history.peers).toEqual([{ address: BEN, received: 0, sent: 3, count: 3 }]);
+  expect(read.history.peerTotals).toEqual({ in: 0, out: 1, both: 0 });
+  expect(read.history.names).toEqual([]);
+  expect(read.history.groupsStarted).toEqual([]);
+  expect(read.work.sites).toEqual([{ kind: 'Q-App', name: 'Q-Ada', since: 0 }]);
+  expect(read.work.apps.map((a) => [a.app, a.name])).toEqual([['Torq', '']]);
+  expect(read.work.total).toBe(3);
+});

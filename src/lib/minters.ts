@@ -55,3 +55,8 @@ export async function readViewer(address: string): Promise<Viewer> {
 export function nominateLink(address: string): string {
   return `qortal://APP/Q-Mintership/nominate?who=${encodeURIComponent(address)}`;
 }
+
+/** The account in Q-Mintership's Explorer. */
+export function explorerLink(address: string): string {
+  return `qortal://APP/Q-Mintership/explorer/account/${encodeURIComponent(address)}`;
+}
