@@ -13,7 +13,7 @@ import type { Site } from './work';
 
 /** What stands beside a step: a sign, a coin, or the avatar of an app, a website or a group. */
 export type StepMark =
-  | { icon: 'shield' | 'bolt' | 'badge' | 'flag' | 'upload' }
+  | { icon: 'rocket' | 'nameBadge' | 'tag' | 'bolt' | 'verified' | 'cloud' }
   | { avatar: string }
   | { group: Pick<Group, 'id' | 'name' | 'ownerName'> }
   | { coin: ImageRef; name: string };
@@ -32,7 +32,6 @@ export type Step = {
   exact?: boolean;
   /** For a name: how much is published under it. */
   works?: number;
-  tone: 'primary' | 'success' | 'default';
   mark: StepMark;
 };
 
@@ -90,7 +89,7 @@ export function everyStep(f: ExperienceFacts): Step[] {
   };
   const h = f.history;
   if (f.standing?.minterAdmin && h?.minterAdminAt) {
-    add({ key: 'admin', kind: 'milestone', at: h.minterAdminAt, title: 'Became a Minter Admin', tone: 'primary', mark: { icon: 'shield' } });
+    add({ key: 'admin', kind: 'milestone', at: h.minterAdminAt, title: 'Became a Minter Admin', mark: { icon: 'verified' } });
   }
   if (f.standing?.joinedMinterAt) {
     add({
@@ -98,7 +97,6 @@ export function everyStep(f: ExperienceFacts): Step[] {
       kind: 'milestone',
       at: f.standing.joinedMinterAt,
       title: 'Joined the MINTER group',
-      tone: 'success',
       mark: { icon: 'bolt' },
     });
   }
@@ -110,8 +108,7 @@ export function everyStep(f: ExperienceFacts): Step[] {
       at: first.at,
       title: `First name ${first.how === 'bought' ? 'bought' : 'registered'}: ${first.name}`,
       exact: true,
-      tone: 'default',
-      mark: { icon: 'badge' },
+      mark: { icon: 'nameBadge' },
     });
   }
   for (const n of ownedNames(f.owned ?? (f.name ? [f.name] : []), h?.names ?? [], f.name, f.work?.byName)) {
@@ -123,8 +120,7 @@ export function everyStep(f: ExperienceFacts): Step[] {
       title: `${NAME_WORDS[n.how]} the name ${n.name}`,
       exact: true,
       works: n.works,
-      tone: 'default',
-      mark: { icon: 'badge' },
+      mark: { icon: 'tag' },
     });
   }
   for (const site of f.work?.sites ?? []) {
@@ -133,7 +129,6 @@ export function everyStep(f: ExperienceFacts): Step[] {
       kind: 'site',
       at: site.since,
       title: `Published the ${site.kind} ${site.name}`,
-      tone: 'primary',
       mark: { avatar: site.name },
     });
   }
@@ -143,8 +138,7 @@ export function everyStep(f: ExperienceFacts): Step[] {
       kind: 'made',
       at: a.since,
       title: `First ${a.one} on ${a.on}`,
-      tone: 'default',
-      mark: a.logo ? { avatar: a.logo } : { icon: 'upload' },
+      mark: a.logo ? { avatar: a.logo } : { icon: 'cloud' },
     });
   }
   for (const g of ownGroups(f.groups ?? [])) {
@@ -156,7 +150,6 @@ export function everyStep(f: ExperienceFacts): Step[] {
       at: started.at,
       title: `Started the group ${g.name}`,
       detail: plural(g.members, 'member'),
-      tone: 'default',
       mark: { group: g },
     });
   }
@@ -166,12 +159,11 @@ export function everyStep(f: ExperienceFacts): Step[] {
       kind: 'asset',
       at: a.at,
       title: `Created the Q-Asset ${a.name}`,
-      tone: 'primary',
       mark: { coin: f.holdings?.assets.find((x) => x.id === a.id)?.image ?? '', name: a.name },
     });
   }
   if (f.firstSeen) {
-    add({ key: 'first', kind: 'milestone', at: f.firstSeen, title: 'First seen on Qortal', exact: true, tone: 'default', mark: { icon: 'flag' } });
+    add({ key: 'first', kind: 'milestone', at: f.firstSeen, title: 'First seen on Qortal', exact: true, mark: { icon: 'rocket' } });
   }
   return out.sort((a, b) => b.at - a.at);
 }
@@ -201,17 +193,17 @@ export function automatic(f: ExperienceFacts, steps: readonly Step[]): ReadonlyS
 
 /**
  * The timeline, newest first: what the owner chose, or what QCV does. `all`
- * is the same with everything else in it, for a reader who asks for more
- * (its names have a list of their own). An owner's choice stands as it is.
+ * has everything else in it too, for a reader who asks for more (but the
+ * names, which have a list of their own).
  */
 export function experienceOf(f: ExperienceFacts, chosen: readonly Choice[] | null): { steps: Step[]; all: Step[] } {
   const every = everyStep(f);
-  if (chosen) {
-    const notes = new Map(chosen.map((c) => [c.key, c.note]));
-    const steps = every.filter((s) => notes.has(s.key)).map((s) => ({ ...s, note: notes.get(s.key) || undefined }));
-    // What it chose may be gone since: a name sold, a group handed over.
-    if (steps.length) return { steps, all: steps };
-  }
   const auto = automatic(f, every);
-  return { steps: every.filter((s) => auto.has(s.key)), all: every.filter((s) => s.kind !== 'name' || auto.has(s.key)) };
+  const notes = new Map(chosen?.map((c) => [c.key, c.note]));
+  // What it chose may be gone since: a name sold, a group handed over.
+  const on = every.some((s) => notes.has(s.key)) ? notes : auto;
+  const all = every
+    .filter((s) => s.kind !== 'name' || on.has(s.key) || auto.has(s.key))
+    .map((s) => (notes.get(s.key) ? { ...s, note: notes.get(s.key) } : s));
+  return { steps: all.filter((s) => on.has(s.key)), all };
 }

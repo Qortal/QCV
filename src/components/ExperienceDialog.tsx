@@ -126,7 +126,7 @@ export function ExperienceDialog({ name, address, facts, pin, copy, owns, readin
       >
         <h2 id="pick-title">Choose your experience</h2>
         <p className="dialog-lead">
-          Tick up to {CHOICES_MAX} things you did on Qortal, and add a line of your own if you like.
+          Tick up to {CHOICES_MAX} to show first, and add a line of your own if you like. The rest stays behind “Show more”.
         </p>
         <div className="pick-bar">
           <input

@@ -48,6 +48,8 @@ const KEEP_WHOLE = [
   'img',
   '.cv-photo',
   '.cv-section-title',
+  '.cv-end-title',
+  '.cv-tl-year',
   '.cv-tl-item',
   '.cv-work > li',
   '.cv-skill',
@@ -244,7 +246,7 @@ function measure(copy: HTMLElement, win: Window): Layout {
   copy.querySelectorAll(KEEP_WHOLE).forEach((el) => {
     const r = el.getBoundingClientRect();
     if (r.height <= 0) return;
-    const extra = el.matches('.cv-section-title') ? KEEP_WITH_TITLE : 0;
+    const extra = el.matches('.cv-section-title, .cv-end-title, .cv-tl-year') ? KEEP_WITH_TITLE : 0;
     whole.push({
       top: r.top - box.top,
       bottom: Math.min(height, r.bottom - box.top + extra),
@@ -292,7 +294,8 @@ function textLines(root: HTMLElement, win: Window, origin: DOMRect): Line[] {
     const close = (end: number) => {
       if (!cur) return;
       // Spaces kept: the box measured includes them, and a reader needs them between pieces of text.
-      let words = data.slice(cur.start, end).replace(/\s+/g, ' ');
+      // Word joiners only say where a line can't break.
+      let words = data.slice(cur.start, end).replace(/\u2060/g, '').replace(/\s+/g, ' ');
       if (upper) words = words.toUpperCase();
       if (words.trim()) lines.push({ text: words, left: cur.left, top: cur.top, right: cur.right, bottom: cur.bottom, size });
       cur = null;

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Family } from '../lib/cv/families';
 import type { Asset } from '../lib/cv/holdings';
 import type { Cv } from '../lib/cv/load';
@@ -58,8 +58,8 @@ export function Shown<T>({
 export function StepSign({ mark }: { mark: StepMark }) {
   if ('icon' in mark) {
     return (
-      <span className="cv-tl-mark is-icon">
-        <Icon name={mark.icon} size={18} />
+      <span className={cx('cv-tl-mark is-icon', `is-${mark.icon}`)}>
+        <Icon name={mark.icon} size={19} />
       </span>
     );
   }
@@ -71,20 +71,17 @@ export function StepSign({ mark }: { mark: StepMark }) {
   );
 }
 
-/** Newest first, in one column or, where there is room, two: down the first, then down the second. */
-function Steps({ steps }: { steps: readonly Step[] }) {
-  const rows = Math.ceil(steps.length / 2);
+/** "Q-App" stays on one line: a word joiner after each hyphen inside a word. */
+const unbroken = (text: string) => text.replace(/-(?=\S)/g, '-\u2060');
+
+function Steps({ steps, from = 0 }: { steps: readonly Step[]; from?: number }) {
   return (
-    <ol className="cv-timeline" style={{ '--cv-rows': rows } as CSSProperties}>
+    <ol className="cv-timeline">
       {steps.map((s, i) => (
-        <li
-          key={s.key}
-          className={cx('cv-tl-item', `is-${s.tone}`, i === rows - 1 && 'is-foot', i === rows && 'is-top')}
-          style={{ '--cv-j': Math.min(i, 15) } as CSSProperties}
-        >
+        <li key={s.key} className="cv-tl-item" style={{ '--cv-j': Math.min(from + i, 15) } as CSSProperties}>
           <StepSign mark={s.mark} />
           <span className="cv-tl-what">
-            <strong>{s.title}</strong>
+            <strong>{unbroken(s.title)}</strong>
             <span>
               <time dateTime={new Date(s.at).toISOString()} title={formatDate(s.at)}>
                 {s.exact ? formatMoment(s.at, true) : formatMonth(s.at)}
@@ -101,25 +98,63 @@ function Steps({ steps }: { steps: readonly Step[] }) {
 
 const yearOf = (at: number) => new Date(at).getFullYear();
 
-/** The experience. `all`: the same with everything else in it, shown by year on request. */
+/** "2026", or "2024 – 2026". */
+function yearsOf(steps: readonly Step[]): string {
+  const [newest, oldest] = [steps[0], steps[steps.length - 1]].map((s) => (s ? yearOf(s.at) : 0));
+  return newest === oldest ? `${newest}` : `${oldest} – ${newest}`;
+}
+
+/** Fewer steps than this are one list. */
+const TWO_ENDS = 4;
+
+/** The two ends of the timeline, beside each other where there is room: the recent half and the beginning. */
+function Ends({ steps }: { steps: readonly Step[] }) {
+  if (steps.length < TWO_ENDS) return <Steps steps={steps} />;
+  const half = Math.ceil(steps.length / 2);
+  return (
+    <div className="cv-ends" style={{ '--cv-rows': half } as CSSProperties}>
+      {[steps.slice(0, half), steps.slice(half)].map((end, i) => (
+        <div key={i} className="cv-end">
+          <h3 className="cv-end-title">
+            {i ? 'The beginning' : 'Recent'} <span>{yearsOf(end)}</span>
+          </h3>
+          <Steps steps={end} from={i * half} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The experience, newest first. `all`: the same with everything else in it.
+ * On request its two ends join: one line with the years on it, and the steps
+ * on either side in turn.
+ */
 export function Timeline({ steps, all }: { steps: readonly Step[]; all: readonly Step[] }) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
   const rest = all.length - steps.length;
-  const years = open && rest > 0 ? [...new Set(all.map((s) => yearOf(s.at)))] : [];
+  const toggle = () => {
+    setOpen(!open);
+    // It was long: back to where it starts, not somewhere further down the CV.
+    if (open) ref.current?.closest('section')?.scrollIntoView();
+  };
   return (
-    <div className="cv-times">
-      {years.length ? (
-        years.map((year) => (
-          <Fragment key={year}>
-            <h3 className="cv-tl-year">{year}</h3>
-            <Steps steps={all.filter((s) => yearOf(s.at) === year)} />
-          </Fragment>
-        ))
+    <div className="cv-times" ref={ref}>
+      {open && rest > 0 ? (
+        <div className="cv-joined">
+          {[...new Set(all.map((s) => yearOf(s.at)))].map((year) => (
+            <Fragment key={year}>
+              <h3 className="cv-tl-year">{year}</h3>
+              <Steps steps={all.filter((s) => yearOf(s.at) === year)} />
+            </Fragment>
+          ))}
+        </div>
       ) : (
-        <Steps steps={steps} />
+        <Ends steps={steps} />
       )}
       {rest > 0 ? (
-        <button type="button" className="btn btn-text cv-show" onClick={() => setOpen((v) => !v)}>
+        <button type="button" className="btn btn-text cv-show" aria-expanded={open} onClick={toggle}>
           {open ? 'Show fewer' : `Show ${rest} more`}
         </button>
       ) : null}
