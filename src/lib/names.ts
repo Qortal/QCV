@@ -1,5 +1,5 @@
 /** Accounts and their names: only an account's primary name is ever shown for it. */
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { getJson, getList, isAddress, NodeError } from './node';
 
 /** '' when the account has no primary name. */
@@ -42,6 +42,33 @@ export function usePrimaryName(address: string): string | undefined {
     if (address) primaryName(address).catch(() => undefined);
   }, [address]);
   return useSyncExternalStore(subscribe, () => known.get(address));
+}
+
+/** Asked for at once: the page's own reads need the node too. */
+const TOGETHER = 6;
+
+/** The primary names of many accounts, as they come in; `left` is how many are still asked for. Null asks for none. */
+export function useNames(addresses: readonly string[] | null): { names: ReadonlyMap<string, string>; left: number } {
+  const key = addresses?.join() ?? '';
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    let stopped = false;
+    const queue = key ? key.split(',').filter((a) => !known.has(a)) : [];
+    let to = queue.length;
+    setLeft(to);
+    const work = async () => {
+      for (let a = queue.shift(); a && !stopped; a = queue.shift()) {
+        await primaryName(a).catch(() => undefined);
+        to -= 1;
+        if (!stopped) setLeft(to);
+      }
+    };
+    for (let i = 0; i < TOGETHER; i++) void work();
+    return () => {
+      stopped = true;
+    };
+  }, [key]);
+  return { names: known, left };
 }
 
 /** Every name the account owns now. */

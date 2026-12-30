@@ -795,7 +795,8 @@ main:focus {
   display: flex;
   height: min(820px, calc(100dvh - 24px));
 }
-.is-picker form {
+.is-picker form,
+.is-picker .pick-body {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -904,6 +905,22 @@ main:focus {
 }
 .pick-more {
   margin-left: -12px;
+}
+/* Everyone it traded payments with */
+.is-people .segmented {
+  flex: none;
+  flex-wrap: wrap;
+  align-self: flex-start;
+}
+.is-people .field-input {
+  flex: none;
+  margin-top: 10px;
+}
+.is-people .pick-state:empty {
+  margin: 6px 0;
+}
+.is-people li + li {
+  border-top: 1px solid var(--qp-divider);
 }
 .pick-none {
   color: var(--qp-text-secondary);

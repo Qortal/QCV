@@ -1143,11 +1143,11 @@ button.cv-work-item:hover {
   transition: opacity 150ms;
   animation: fade-in 300ms calc(var(--cv-j, 0) * 45ms + 200ms) var(--ease-fade) backwards;
 }
-.web-node.is-in,
-.web-node.is-out {
+.web-node.is-left,
+.web-node.is-right {
   left: calc(50% + var(--x) * (50% - var(--edge)));
 }
-.web-node.is-both {
+.web-node.is-below {
   left: calc(var(--x) * 100%);
 }
 .web-node.is-dim {
@@ -1190,14 +1190,14 @@ button.cv-work-item:hover {
   line-height: 1.3;
   transform: translateY(-50%);
 }
-.web-node.is-in .web-text {
+.web-node.is-left .web-text {
   right: calc(100% + 8px);
   text-align: right;
 }
-.web-node.is-out .web-text {
+.web-node.is-right .web-text {
   left: calc(100% + 8px);
 }
-.web-node.is-both .web-text {
+.web-node.is-below .web-text {
   top: calc(100% + 5px);
   left: 50%;
   width: 130px;
@@ -1248,6 +1248,21 @@ button.cv-work-item:hover {
 .web-row .web-count {
   margin-left: auto;
   white-space: nowrap;
+}
+
+.web-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.web-foot .cv-show + .cv-show {
+  margin-left: 0;
+}
+.web-foot > .cv-muted {
+  margin-left: auto;
 }
 
 /* Links */
@@ -1740,6 +1755,6 @@ button.cv-work-item:hover {
 .cv-print .web-text {
   width: 92px;
 }
-.cv-print .web-node.is-both .web-text {
+.cv-print .web-node.is-below .web-text {
   width: 108px;
 }
