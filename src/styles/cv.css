@@ -666,26 +666,15 @@ button.cv-photo:hover .cv-photo-img {
   --cv-line: color-mix(in srgb, var(--qp-text) 16%, var(--qp-paper));
   container-type: inline-size;
 }
-/* Its two ends, their rows in line with each other */
-.cv-end + .cv-end {
-  margin-top: 18px;
-}
-.cv-end-title,
 .cv-tl-year {
-  margin: 0 0 6px;
+  margin: 18px 0 6px;
   font-size: 14px;
   font-weight: 700;
 }
-.cv-end-title span {
-  margin-left: 4px;
-  color: var(--qp-text-secondary);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+.cv-tl-year:first-child {
+  margin-top: 0;
 }
-.cv-tl-year:not(:first-child) {
-  margin-top: 18px;
-}
-.cv-timeline {
+.cv-timeline ol {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -773,36 +762,13 @@ button.cv-photo:hover .cv-photo-img {
   overflow-wrap: anywhere;
 }
 
+/* With room: one line down the middle, a step on either side of it in turn, the second of each row a little lower */
 @container (min-width: 440px) {
-  .cv-ends {
-    display: grid;
-    grid-template-rows: repeat(calc(var(--cv-rows) + 1), auto);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 24px;
-  }
-  .cv-end + .cv-end {
-    margin-top: 0;
-  }
-  @supports (grid-template-rows: subgrid) {
-    .cv-end,
-    .cv-end > .cv-timeline {
-      display: grid;
-      grid-template-rows: subgrid;
-    }
-    .cv-end {
-      grid-row: 1 / -1;
-    }
-    .cv-end > .cv-timeline {
-      grid-row: 2 / -1;
-    }
-  }
-
-  /* Joined: one line down the middle, a step on either side of it in turn, the right one a little lower */
-  .cv-joined {
+  .cv-timeline {
     position: relative;
-    padding-bottom: 26px;
+    padding-bottom: 14px;
   }
-  .cv-joined::before {
+  .cv-timeline::before {
     content: '';
     position: absolute;
     top: 12px;
@@ -811,10 +777,10 @@ button.cv-photo:hover .cv-photo-img {
     width: 2px;
     background: linear-gradient(var(--cv-line) calc(100% - 60px), transparent);
   }
-  .cv-joined > .cv-tl-year {
+  .cv-tl-year {
     position: relative;
     width: fit-content;
-    margin: 38px auto 8px;
+    margin: 14px auto 8px;
     padding: 3px 14px;
     border: 1px solid var(--cv-line);
     border-radius: 999px;
@@ -822,33 +788,35 @@ button.cv-photo:hover .cv-photo-img {
     font-size: 13px;
     font-variant-numeric: tabular-nums;
   }
-  .cv-joined > .cv-tl-year:first-child {
-    margin-top: 0;
-  }
-  .cv-print .cv-joined > .cv-tl-year:not(:first-child) {
-    margin-top: 16px;
-  }
-  .cv-joined > .cv-timeline {
+  .cv-timeline ol {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 48px;
   }
-  .cv-joined .cv-tl-item:nth-child(even) {
-    translate: 0 26px;
-  }
-  .cv-joined .cv-tl-item:nth-child(odd) {
-    grid-template-columns: minmax(0, 1fr) 34px;
-    text-align: right;
-  }
-  .cv-joined .cv-tl-item:nth-child(odd) > * {
-    grid-row: 1;
-  }
-  .cv-joined .cv-tl-item:nth-child(odd) > .cv-tl-mark {
+  .cv-tl-item {
+    grid-row: var(--cv-row);
     grid-column: 2;
   }
+  .cv-tl-item.is-left {
+    grid-template-columns: minmax(0, 1fr) 34px;
+    grid-column: 1;
+    text-align: right;
+  }
+  .cv-tl-item.is-left > * {
+    grid-row: 1;
+  }
+  .cv-tl-item.is-left > .cv-tl-mark {
+    grid-column: 2;
+  }
+  .cv-tl-item.is-lower {
+    translate: 0 26px;
+  }
+  .cv-timeline ol:has(> .is-lower:last-child) {
+    padding-bottom: 26px;
+  }
   /* From its mark to the line, and a dot on it */
-  .cv-joined .cv-tl-item::before,
-  .cv-joined .cv-tl-item::after {
+  .cv-timeline .cv-tl-item::before,
+  .cv-timeline .cv-tl-item::after {
     display: block;
     top: 50%;
     bottom: auto;
@@ -857,7 +825,7 @@ button.cv-photo:hover .cv-photo-img {
     height: 2px;
     margin-top: -1px;
   }
-  .cv-joined .cv-tl-item::after {
+  .cv-timeline .cv-tl-item::after {
     left: -28px;
     width: 8px;
     height: 8px;
@@ -865,17 +833,20 @@ button.cv-photo:hover .cv-photo-img {
     border-radius: 50%;
     background: var(--qp-primary);
   }
-  .cv-joined .cv-tl-item:nth-child(odd)::before {
+  .cv-timeline .cv-tl-item.is-left::before {
     right: -24px;
     left: auto;
   }
-  .cv-joined .cv-tl-item:nth-child(odd)::after {
+  .cv-timeline .cv-tl-item.is-left::after {
     right: -28px;
     left: auto;
   }
   /* A page ends between two rows, so they are level in a PDF. */
-  .cv-print .cv-joined .cv-tl-item:nth-child(even) {
+  .cv-print .cv-tl-item.is-lower {
     translate: none;
+  }
+  .cv-print .cv-timeline ol:has(> .is-lower:last-child) {
+    padding-bottom: 0;
   }
 }
 

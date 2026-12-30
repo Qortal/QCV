@@ -207,3 +207,23 @@ export function experienceOf(f: ExperienceFacts, chosen: readonly Choice[] | nul
     .map((s) => (notes.get(s.key) ? { ...s, note: notes.get(s.key) } : s));
   return { steps: all.filter((s) => on.has(s.key)), all };
 }
+
+/**
+ * The steps by year, as the timeline has them: a year starts on the left and
+ * takes turns; one with a single step takes the other side from the last.
+ */
+export function byYear(steps: readonly Step[]): { year: number; items: { step: Step; i: number; left: boolean }[] }[] {
+  const years = new Map<number, { step: Step; i: number }[]>();
+  steps.forEach((step, i) => {
+    const year = new Date(step.at).getFullYear();
+    years.set(year, [...(years.get(year) ?? []), { step, i }]);
+  });
+  let left = false;
+  return [...years].map(([year, items]) => ({
+    year,
+    items: items.map((item, k) => {
+      left = items.length > 1 ? k % 2 === 0 : !left;
+      return { ...item, left };
+    }),
+  }));
+}
