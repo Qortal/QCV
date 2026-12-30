@@ -1,0 +1,145 @@
+import { MINTER_GROUP } from '../minters';
+import { familyOf, type Family } from './families';
+
+/** A transaction as `/transactions/search` gives it: only the fields a CV uses. */
+export type RawTx = {
+  signature?: string;
+  type?: string;
+  timestamp?: number;
+  /** PENDING, REJECTED and so on for one that needs a group's approval. */
+  approvalStatus?: string;
+  creatorAddress?: string;
+  recipient?: string | null;
+  payments?: { recipient?: string }[];
+  groupId?: number;
+  groupName?: string;
+  member?: string;
+  name?: string;
+  newName?: string;
+};
+
+export type NameEvent = { name: string; at: number; how: 'registered' | 'renamed' | 'bought' };
+
+/** What an account's transactions say, counted as they are read. */
+export type History = {
+  /** Transactions the account made itself. */
+  made: number;
+  /** Those by family. */
+  families: Partial<Record<Family, number>>;
+  /** Those by month (`monthIndex`). */
+  months: ReadonlyMap<number, number>;
+  /** Different days (UTC) with one. */
+  activeDays: number;
+  /** The newest of them. */
+  lastActive: number | null;
+  /** The oldest transaction read, by the account or to it. */
+  oldest: number | null;
+  /** Accounts it paid or was paid by, the most often first. */
+  peers: { address: string; count: number }[];
+  names: NameEvent[];
+  groupsStarted: { name: string; at: number }[];
+  /** The last time it was made an admin of the MINTER group. */
+  minterAdminAt: number | null;
+};
+
+/** Months since year 0 (UTC). */
+export function monthIndex(at: number): number {
+  const d = new Date(at);
+  return d.getUTCFullYear() * 12 + d.getUTCMonth();
+}
+
+export function monthStart(index: number): number {
+  return Date.UTC(Math.floor(index / 12), index % 12, 1);
+}
+
+const DAY = 86_400_000;
+/** Groups owned by nobody have this owner; it also stands for a trade contract's payout. */
+const NULL_ACCOUNT = 'QdSnUy6sUiEnaN87dWmE92g1uQjrvPgrWG';
+
+/** Accounts only: a trade contract's address starts with "A". */
+function isPerson(address: string | null | undefined): address is string {
+  return Boolean(address) && address!.startsWith('Q') && address !== NULL_ACCOUNT;
+}
+
+/**
+ * Counts an account's transactions page by page. Only what the account did
+ * itself counts as its activity: anyone can invite or pay an account, and
+ * that says nothing about it.
+ */
+export class HistoryCounter {
+  private readonly seen = new Set<string>();
+  private readonly days = new Set<number>();
+  private readonly peerCounts = new Map<string, number>();
+  private readonly months = new Map<number, number>();
+  private readonly families: Partial<Record<Family, number>> = {};
+  private readonly names: NameEvent[] = [];
+  private readonly groupsStarted: { name: string; at: number }[] = [];
+  private made = 0;
+  private lastActive: number | null = null;
+  private oldest: number | null = null;
+  private minterAdminAt: number | null = null;
+
+  constructor(private readonly address: string) {}
+
+  add(page: readonly RawTx[]): void {
+    for (const tx of page) this.addOne(tx);
+  }
+
+  private addOne(tx: RawTx): void {
+    const at = tx.timestamp ?? 0;
+    if (!tx.type || !tx.signature || at <= 0 || this.seen.has(tx.signature)) return;
+    this.seen.add(tx.signature);
+    this.oldest = Math.min(this.oldest ?? at, at);
+    const took = !tx.approvalStatus || tx.approvalStatus === 'NOT_REQUIRED' || tx.approvalStatus === 'APPROVED';
+
+    if (tx.type === 'ADD_GROUP_ADMIN' && tx.groupId === MINTER_GROUP && tx.member === this.address && took) {
+      this.minterAdminAt = Math.max(this.minterAdminAt ?? 0, at);
+    }
+    for (const peer of this.peersOf(tx)) this.peerCounts.set(peer, (this.peerCounts.get(peer) ?? 0) + 1);
+
+    if (tx.creatorAddress !== this.address) return;
+    this.made += 1;
+    const family = familyOf(tx.type);
+    this.families[family] = (this.families[family] ?? 0) + 1;
+    const month = monthIndex(at);
+    this.months.set(month, (this.months.get(month) ?? 0) + 1);
+    this.days.add(Math.floor(at / DAY));
+    this.lastActive = Math.max(this.lastActive ?? 0, at);
+
+    if (tx.type === 'REGISTER_NAME' && tx.name) this.names.push({ name: tx.name, at, how: 'registered' });
+    if (tx.type === 'UPDATE_NAME' && tx.newName) this.names.push({ name: tx.newName, at, how: 'renamed' });
+    if (tx.type === 'BUY_NAME' && tx.name) this.names.push({ name: tx.name, at, how: 'bought' });
+    if (tx.type === 'CREATE_GROUP' && tx.groupName && took) this.groupsStarted.push({ name: tx.groupName, at });
+  }
+
+  /** The other side of a payment. */
+  private peersOf(tx: RawTx): string[] {
+    const from = tx.creatorAddress;
+    const to = tx.type === 'MULTI_PAYMENT' ? (tx.payments ?? []).map((p) => p.recipient) : [tx.recipient];
+    if (familyOf(tx.type ?? '') !== 'payments') return [];
+    if (from === this.address) return [...new Set(to)].filter(isPerson).filter((a) => a !== this.address);
+    return to.includes(this.address) && isPerson(from) ? [from] : [];
+  }
+
+  /** How many different transactions it has counted. */
+  get read(): number {
+    return this.seen.size;
+  }
+
+  result(): History {
+    return {
+      made: this.made,
+      families: { ...this.families },
+      months: new Map(this.months),
+      activeDays: this.days.size,
+      lastActive: this.lastActive,
+      oldest: this.oldest,
+      peers: [...this.peerCounts]
+        .map(([address, count]) => ({ address, count }))
+        .sort((a, b) => b.count - a.count || a.address.localeCompare(b.address)),
+      names: [...this.names],
+      groupsStarted: [...this.groupsStarted],
+      minterAdminAt: this.minterAdminAt,
+    };
+  }
+}
