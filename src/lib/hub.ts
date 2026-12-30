@@ -41,21 +41,26 @@ async function ask(request: HubRequest): Promise<unknown> {
 
 /** Hub and GO answer this at once; nobody does when a node's own page is open in a browser. */
 const WHICH_UI_MS = 3_000;
-let inside: Promise<boolean> | null = null;
+let asked: Promise<boolean> | null = null;
+let waited: Promise<boolean> | null = null;
 
 /**
  * True inside Hub or GO. Hub 3.0 and GO show an app in a frame; Hub 3.1 shows
- * it as a page of its own, so a frame alone is no test: Hub is asked.
+ * it as a page of its own, so a frame alone is no test: Hub is asked. An answer
+ * that comes after the wait counts from the next call on.
  */
 export function insideHub(): Promise<boolean> {
   const context = (window as Window & { _qdnContext?: string })._qdnContext;
   if (context === 'gateway' || context === 'domainMap' || !canAskHub()) return Promise.resolve(false);
   if (window.parent !== window) return Promise.resolve(true);
-  inside ??= Promise.race([
-    ask({ action: 'WHICH_UI' }).then(Boolean, () => false),
-    new Promise<boolean>((done) => setTimeout(() => done(false), WHICH_UI_MS)),
-  ]);
-  return inside;
+  asked ??= ask({ action: 'WHICH_UI' }).then(Boolean, () => {
+    // No answer at all: the next call asks, and waits, again.
+    asked = null;
+    waited = null;
+    return false;
+  });
+  waited ??= new Promise((done) => setTimeout(() => done(false), WHICH_UI_MS));
+  return Promise.race([asked, waited]);
 }
 
 /** The user's address: Hub asks them first. null when Hub answers without one. */
