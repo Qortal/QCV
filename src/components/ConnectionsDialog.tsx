@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { inOrder, peerCount, sideOf, type Order, type Peers, type Side } from '../lib/cv/history';
 import type { Everyone } from '../lib/cv/useEveryone';
 import { formatCount, plural } from '../lib/format';
@@ -32,6 +32,8 @@ export function ConnectionsDialog({ label, peers, everyone, order, onOrder, onCl
   const [query, setQuery] = useState('');
   const [most, setMost] = useState(STEP);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  /** The press began on the page behind: selecting text and letting go out there isn't a click on it. */
+  const beganBehind = useRef(false);
   const words = query.trim().toLowerCase();
   // Only a search needs everyone's name.
   const { names, left } = useNames(words ? peers.peers.map((p) => p.address) : null);
@@ -53,8 +55,25 @@ export function ConnectionsDialog({ label, peers, everyone, order, onOrder, onCl
   const search = from(setQuery);
   const arrange = from(onOrder);
 
+  const isBehind = (e: MouseEvent<HTMLDialogElement>) => {
+    const { left, right, top, bottom } = e.currentTarget.getBoundingClientRect();
+    return e.target === e.currentTarget && (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom);
+  };
+
   return (
-    <dialog ref={dialogRef} className="dialog is-wide is-picker is-people" aria-labelledby="people-title" onClose={onClose}>
+    <dialog
+      ref={dialogRef}
+      className="dialog is-wide is-picker is-people"
+      aria-labelledby="people-title"
+      onClose={onClose}
+      onPointerDown={(e) => {
+        beganBehind.current = isBehind(e);
+      }}
+      // Esc and Close do the same for the keyboard.
+      onClick={(e) => {
+        if (beganBehind.current && isBehind(e)) dialogRef.current?.close();
+      }}
+    >
       <div className="pick-body">
         <h2 id="people-title">Connections</h2>
         <p className="dialog-lead">
