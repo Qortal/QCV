@@ -84,6 +84,12 @@ export type History = {
   minterAdminAt: number | null;
 };
 
+/** Who an account traded payments with. */
+export type Peers = Pick<History, 'peers' | 'peerTotals'>;
+
+/** How many accounts that is, on every side. */
+export const peerCount = ({ peerTotals: t }: Peers) => t.in + t.out + t.both;
+
 /** Months since year 0 (UTC). */
 export function monthIndex(at: number): number {
   const d = new Date(at);

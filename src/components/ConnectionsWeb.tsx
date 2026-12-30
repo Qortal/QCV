@@ -1,13 +1,14 @@
-import { useMemo, useState, type CSSProperties, type MouseEvent } from 'react';
-import type { History } from '../lib/cv/history';
+import { useMemo, useState, type CSSProperties } from 'react';
+import { peerCount, type Peers } from '../lib/cv/history';
+import { peerWords, usePerson } from '../lib/cv/person';
 import { webOf, type WebNode } from '../lib/cv/web';
 import { cx } from '../lib/cx';
-import { formatCount, plural, shortAddress } from '../lib/format';
-import { usePrimaryName } from '../lib/names';
-import { hrefOf, navigate, whoFor } from '../lib/router';
+import { formatCount } from '../lib/format';
 import { Avatar } from './Avatar';
+import { ConnectionsDialog } from './ConnectionsDialog';
 import { Icon, type IconName } from './Icon';
 import { Name } from './Name';
+import { PeerRow } from './PeerRow';
 
 const SIDES = [
   ['in', 'received', 'Received from'],
@@ -18,10 +19,18 @@ const SIDES = [
 /**
  * Who the account trades payments with: it in the middle, who paid it on the
  * left, who it paid on the right, and those paid both ways below. How many
- * payments, never how much.
+ * payments, never how much. It shows the most frequent, more on request, and
+ * everyone in a list.
  */
-export function ConnectionsWeb({ history, name, label }: { history: History; name: string; label: string }) {
-  const web = useMemo(() => webOf(history), [history]);
+export function ConnectionsWeb({ history, address, name, label }: { history: Peers; address: string; name: string; label: string }) {
+  const [more, setMore] = useState(false);
+  const [listed, setListed] = useState(false);
+  /** Everyone, once they were read for the list: a saved copy has only the first of each side. */
+  const [whole, setWhole] = useState<Peers | null>(null);
+  const peers = whole && history.peers.length < peerCount(history) ? whole : history;
+  const total = peerCount(peers);
+  const web = useMemo(() => webOf(peers, more), [peers, more]);
+  const grows = useMemo(() => webOf(peers, true).nodes.length > webOf(peers).nodes.length, [peers]);
   const [at, setAt] = useState<string | null>(null);
   const most = Math.max(...web.nodes.map((n) => n.count));
   const thick = (n: WebNode) => 1.5 + 3 * Math.sqrt(n.count / most);
@@ -37,8 +46,8 @@ export function ConnectionsWeb({ history, name, label }: { history: History; nam
       vectorEffect="non-scaling-stroke"
     />
   );
-  const sides = web.nodes.filter((n) => n.side !== 'both');
-  const below = web.nodes.filter((n) => n.side === 'both');
+  const sides = web.nodes.filter((n) => n.place !== 'below');
+  const below = web.nodes.filter((n) => n.place === 'below');
 
   return (
     <>
@@ -71,37 +80,29 @@ export function ConnectionsWeb({ history, name, label }: { history: History; nam
         {web.nodes
           .slice()
           .sort((a, b) => b.count - a.count)
-          .slice(0, 8)
+          .slice(0, more ? undefined : 8)
           .map((n) => (
             <li key={n.address}>
-              <WebRow node={n} />
+              <PeerRow peer={n} />
             </li>
           ))}
       </ul>
+      <div className="web-foot cv-screen">
+        {grows ? (
+          <button type="button" className="btn btn-text cv-show" aria-expanded={more} onClick={() => setMore(!more)}>
+            {more ? 'Show fewer' : 'Show more'}
+          </button>
+        ) : null}
+        {total > 1 ? (
+          <button type="button" className="btn btn-text cv-show" onClick={() => setListed(true)}>
+            See all {formatCount(total)}
+          </button>
+        ) : null}
+        <span className="cv-muted">The most payments first, whatever the amount.</span>
+      </div>
+      {listed ? <ConnectionsDialog address={address} label={label} peers={peers} onWhole={setWhole} onClose={() => setListed(false)} /> : null}
     </>
   );
-}
-
-function usePerson(address: string) {
-  const name = usePrimaryName(address) ?? '';
-  const route = { page: 'cv', who: whoFor(name, address) } as const;
-  return {
-    name,
-    shown: name || shortAddress(address),
-    link: {
-      href: hrefOf(route),
-      onClick: (e: MouseEvent) => {
-        if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
-        e.preventDefault();
-        navigate(route);
-      },
-    },
-  };
-}
-
-/** "12 payments", or both ways: "8 in, 4 out". */
-function words(n: WebNode): string {
-  return n.side === 'both' ? `${formatCount(n.received)} in, ${formatCount(n.sent)} out` : plural(n.count, 'payment');
 }
 
 function WebPerson({ node, index, dim, onAt }: { node: WebNode; index: number; dim: boolean; onAt: (at: string | null) => void }) {
@@ -110,7 +111,7 @@ function WebPerson({ node, index, dim, onAt }: { node: WebNode; index: number; d
   return (
     <a
       {...link}
-      className={cx('web-node', `is-${node.side}`, dim && 'is-dim')}
+      className={cx('web-node', `is-${node.side}`, `is-${node.place}`, dim && 'is-dim')}
       style={
         {
           top: node.y,
@@ -120,8 +121,8 @@ function WebPerson({ node, index, dim, onAt }: { node: WebNode; index: number; d
           '--cv-j': index,
         } as CSSProperties
       }
-      aria-label={`${shown}: ${words(node)}. Open their CV`}
-      title={`${shown}: ${words(node)}`}
+      aria-label={`${shown}: ${peerWords(node)}. Open their CV`}
+      title={`${shown}: ${peerWords(node)}`}
       onPointerEnter={() => onAt(node.address)}
       onFocus={() => onAt(node.address)}
       onBlur={() => onAt(null)}
@@ -133,21 +134,8 @@ function WebPerson({ node, index, dim, onAt }: { node: WebNode; index: number; d
         <span className="web-name">
           <Name>{shown}</Name>
         </span>
-        <span className="web-count">{words(node)}</span>
+        <span className="web-count">{peerWords(node)}</span>
       </span>
-    </a>
-  );
-}
-
-function WebRow({ node }: { node: WebNode }) {
-  const { name, shown, link } = usePerson(node.address);
-  return (
-    <a className="web-row" {...link}>
-      <Avatar name={name} size={32} />
-      <span className="web-name">
-        <Name>{shown}</Name>
-      </span>
-      <span className="web-count">{words(node)}</span>
     </a>
   );
 }

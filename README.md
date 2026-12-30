@@ -62,6 +62,9 @@ published under it, the connections, the Q-Assets it created, and the work on QD
 MINTER membership, groups, QORT and Q-Assets held, and which names the account owns are always read from the
 node. QORT minted is never in it: anyone can read a record.
 
+Of the connections it holds the first 12 on each side and how many there are. "See all" reads the account's
+payments from the node, every one of them, and lists everyone by the number of payments.
+
 Unpinning publishes `"removed": true` over the record with an empty text. A pin counts only while the name
 that published it is the primary name of `address`.
 
