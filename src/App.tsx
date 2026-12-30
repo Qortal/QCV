@@ -67,7 +67,7 @@ export function App() {
     <>
       <header className={cx('top', where && 'has-search')}>
         <a className="top-logo" href={hrefOf({ page: 'home' })} onClick={follow({ page: 'home' })}>
-          <img src="logo.svg" alt="" width={32} height={32} />
+          <img src="logo.png" alt="" width={34} height={34} />
           <span className="top-logo-text">QCV</span>
         </a>
         {where ? (
