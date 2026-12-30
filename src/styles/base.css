@@ -907,14 +907,17 @@ main:focus {
   margin-left: -12px;
 }
 /* Everyone it traded payments with */
-.is-people .segmented {
+.is-people .pick-body > .segmented {
   flex: none;
   flex-wrap: wrap;
   align-self: flex-start;
 }
-.is-people .field-input {
-  flex: none;
+.is-people .pick-bar {
   margin-top: 10px;
+}
+.is-people .segmented button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 .is-people .pick-state:empty {
   margin: 6px 0;

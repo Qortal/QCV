@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HistoryCounter, monthIndex, monthStart, type RawTx } from './history';
+import { HistoryCounter, isWhole, monthIndex, monthStart, type RawTx } from './history';
 
 const ME = 'QMe1111111111111111111111111111111';
 const ADA = 'QAda111111111111111111111111111111';
@@ -25,8 +25,8 @@ describe('HistoryCounter', () => {
     const h = read([
       tx('ARBITRARY', day(1)),
       tx('ARBITRARY', day(1)),
-      tx('PAYMENT', day(2), { recipient: ADA }),
-      tx('PAYMENT', day(3), { creatorAddress: ADA, recipient: ME }),
+      tx('PAYMENT', day(2), { recipient: ADA, amount: '1.50000000' }),
+      tx('PAYMENT', day(3), { creatorAddress: ADA, recipient: ME, amount: '0.10000000' }),
       tx('GROUP_INVITE', day(4), { creatorAddress: BEN }),
     ]);
     expect(h.made).toBe(3);
@@ -34,7 +34,7 @@ describe('HistoryCounter', () => {
     expect(h.activeDays).toBe(2);
     expect(h.lastActive).toBe(day(2));
     expect(h.months.get(monthIndex(day(1)))).toBe(3);
-    expect(h.peers).toEqual([{ address: ADA, count: 2, received: 1, sent: 1 }]);
+    expect(h.peers).toEqual([{ address: ADA, count: 2, received: 1, sent: 1, qort: { in: 0.1, out: 1.5 } }]);
     expect(h.peerTotals).toEqual({ in: 0, out: 0, both: 1 });
   });
 
@@ -48,13 +48,33 @@ describe('HistoryCounter', () => {
     const h = read([
       tx('PAYMENT', day(1), { recipient: 'AContract111111111111111111111111' }),
       tx('PAYMENT', day(1), { recipient: ME }),
-      tx('MULTI_PAYMENT', day(2), { payments: [{ recipient: ADA }, { recipient: ADA }, { recipient: BEN }] }),
+      tx('MULTI_PAYMENT', day(2), {
+        payments: [
+          { recipient: ADA, amount: '0.10000000' },
+          { recipient: ADA, amount: '0.20000000' },
+          { recipient: BEN, amount: '4' },
+        ],
+      }),
     ]);
     expect(h.peers).toEqual([
-      { address: ADA, count: 1, received: 0, sent: 1 },
-      { address: BEN, count: 1, received: 0, sent: 1 },
+      { address: ADA, count: 1, received: 0, sent: 1, qort: { in: 0, out: 0.3 } },
+      { address: BEN, count: 1, received: 0, sent: 1, qort: { in: 0, out: 4 } },
     ]);
     expect(h.peerTotals).toEqual({ in: 0, out: 2, both: 0 });
+  });
+
+  it('adds up only QORT that moved: no Q-Asset, and nothing a group refused', () => {
+    const from = { creatorAddress: ADA, recipient: ME };
+    const h = read([
+      tx('PAYMENT', day(1), { ...from, amount: '7.00000001' }),
+      tx('TRANSFER_ASSET', day(2), { ...from, amount: '500', assetId: 95 }),
+      tx('TRANSFER_ASSET', day(2), { ...from, amount: '2', assetId: 0 }),
+      tx('PAYMENT', day(3), { ...from, amount: '1000', approvalStatus: 'REJECTED' }),
+      // Only the part of a payment to many that was for it.
+      tx('MULTI_PAYMENT', day(4), { creatorAddress: ADA, payments: [{ recipient: ME, amount: '1' }, { recipient: BEN, amount: '50' }] }),
+    ]);
+    expect(h.peers).toEqual([{ address: ADA, count: 5, received: 5, sent: 0, qort: { in: 10.00000001, out: 0 } }]);
+    expect(isWhole(h)).toBe(true);
   });
 
   it('keeps the oldest transaction, whoever made it', () => {

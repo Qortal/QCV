@@ -7,7 +7,8 @@ import type { RawTx } from './history';
 
 /** The chain counts QORT in hundred-millionths. */
 const UNIT = 100_000_000n;
-const QORT = 0;
+/** Its asset id. */
+export const QORT = 0;
 
 /** "1.5" as 150000000n; 0n for anything that isn't an amount. */
 export function atomic(value: unknown): bigint {

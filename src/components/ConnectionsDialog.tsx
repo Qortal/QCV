@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { peerCount, sideOf, type Peers, type Side } from '../lib/cv/history';
-import { readPeers } from '../lib/cv/load';
+import { peerCount, sideOf, type Peer, type Peers, type Side } from '../lib/cv/history';
+import type { Everyone } from '../lib/cv/useEveryone';
 import { formatCount, plural } from '../lib/format';
 import { useNames } from '../lib/names';
 import { PeerRow } from './PeerRow';
 
 type Props = {
-  address: string;
   label: string;
-  peers: Peers;
-  /** Everyone, once read. */
-  onWhole: (peers: Peers) => void;
+  /** Shown until everyone is read. */
+  saved: Peers;
+  everyone: Everyone;
   onClose: () => void;
 };
 
@@ -23,14 +22,16 @@ const TABS: readonly [Side | null, string][] = [
 /** Rows at first, and more each time: every row looks up a name and a picture. */
 const STEP = 40;
 
-/** Everyone an account traded payments with, the most often first. */
-export function ConnectionsDialog({ address, label, peers, onWhole, onClose }: Props) {
-  const whole = peers.peers.length >= peerCount(peers);
+const qortOf = (p: Peer) => (p.qort ? p.qort.in + p.qort.out : 0);
+
+/** Everyone an account traded payments with and the QORT in them, the most payments or the most QORT first. */
+export function ConnectionsDialog({ label, saved, everyone, onClose }: Props) {
+  const { all, failed, want } = everyone;
+  const peers = all ?? saved;
   const [side, setSide] = useState<Side | null>(null);
   const [query, setQuery] = useState('');
   const [most, setMost] = useState(STEP);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const [byQort, setByQort] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const words = query.trim().toLowerCase();
   // Only a search needs everyone's name.
@@ -41,16 +42,8 @@ export function ConnectionsDialog({ address, label, peers, onWhole, onClose }: P
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
 
-  useEffect(() => {
-    if (whole) return;
-    const stop = new AbortController();
-    readPeers(address, stop.signal).then(onWhole, () => {
-      if (!stop.signal.aborted) setFailed(true);
-    });
-    return () => stop.abort();
-  }, [address, whole, attempt, onWhole]);
-
-  const listed = peers.peers.filter((p) => !side || sideOf(p) === side);
+  const sided = peers.peers.filter((p) => !side || sideOf(p) === side);
+  const listed = byQort && all ? sided.sort((a, b) => qortOf(b) - qortOf(a) || b.count - a.count) : sided;
   const found = words
     ? listed.filter((p) => (words.length > 3 && p.address.toLowerCase().startsWith(words)) || (names.get(p.address) ?? '').toLowerCase().includes(words))
     : listed;
@@ -60,13 +53,14 @@ export function ConnectionsDialog({ address, label, peers, onWhole, onClose }: P
   };
   const pick = from(setSide);
   const search = from(setQuery);
+  const order = from(setByQort);
 
   return (
     <dialog ref={dialogRef} className="dialog is-wide is-picker is-people" aria-labelledby="people-title" onClose={onClose}>
       <div className="pick-body">
         <h2 id="people-title">Connections</h2>
         <p className="dialog-lead">
-          Everyone who sent {label} a payment or got one, since the start. Those with the most payments come first, whatever the amount.
+          Everyone who sent {label} a payment or got one since the start, and the QORT that went each way.
         </p>
         <div className="segmented" role="group" aria-label="Which connections">
           {TABS.map(([which, title]) => {
@@ -78,18 +72,28 @@ export function ConnectionsDialog({ address, label, peers, onWhole, onClose }: P
             ) : null;
           })}
         </div>
-        <input
-          type="search"
-          className="field-input"
-          aria-label="Search by name or address"
-          placeholder="Name or address"
-          value={query}
-          onChange={(e) => search(e.target.value)}
-        />
+        <div className="pick-bar">
+          <input
+            type="search"
+            className="field-input"
+            aria-label="Search by name or address"
+            placeholder="Name or address"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          <div className="segmented" role="group" aria-label="Who comes first">
+            <button type="button" aria-pressed={!byQort} onClick={() => order(false)}>
+              Most payments
+            </button>
+            <button type="button" aria-pressed={byQort} disabled={!all} onClick={() => order(true)}>
+              Most QORT
+            </button>
+          </div>
+        </div>
         <p className="pick-state" role="status">
           {failed
             ? 'Couldn’t read the rest from the node.'
-            : !whole
+            : !all
               ? 'Reading every payment…'
               : words && left
                 ? `Looking up names… ${formatCount(left)} to go.`
@@ -97,14 +101,7 @@ export function ConnectionsDialog({ address, label, peers, onWhole, onClose }: P
                   ? `${plural(found.length, 'person', 'people')} found.`
                   : ''}
           {failed ? (
-            <button
-              type="button"
-              className="btn btn-text"
-              onClick={() => {
-                setFailed(false);
-                setAttempt((n) => n + 1);
-              }}
-            >
+            <button type="button" className="btn btn-text" onClick={want}>
               Try again
             </button>
           ) : null}
@@ -113,7 +110,7 @@ export function ConnectionsDialog({ address, label, peers, onWhole, onClose }: P
           <ul>
             {found.slice(0, most).map((p) => (
               <li key={p.address}>
-                <PeerRow peer={p} />
+                <PeerRow peer={p} amounts />
               </li>
             ))}
           </ul>
