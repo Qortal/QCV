@@ -75,6 +75,21 @@ export function letterTile(name: string): string {
 /** The same colours without the letter, for a cover. */
 export const plainTile = (name: string): string => (name ? tile(name, '') : NOTHING);
 
+/** One frame of a picture that may move, `width` wide at most; null when the browser won't let it be read. */
+export function stillOf(img: HTMLImageElement, width: number): string | null {
+  if (!img.naturalWidth || !img.naturalHeight) return null;
+  const scale = Math.min(1, width / img.naturalWidth);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  try {
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL();
+  } catch {
+    return null;
+  }
+}
+
 type Entry =
   | { kind: 'ok' | 'unknown'; version: number }
   | { kind: 'none'; version: number; until: number }

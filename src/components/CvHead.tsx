@@ -3,8 +3,7 @@ import type { Cv, PartState } from '../lib/cv/load';
 import type { Minted } from '../lib/cv/useMinted';
 import { cx } from '../lib/cx';
 import { agoWords, formatAmount, formatCount, formatDate, formatMoment } from '../lib/format';
-import { avatarOf, plainTile } from '../lib/images';
-import { Avatar, QdnImage } from './Avatar';
+import { Avatar, Cover } from './Avatar';
 import { Icon, type IconName } from './Icon';
 import { LevelRing } from './LevelRing';
 import { Name } from './Name';
@@ -40,7 +39,7 @@ export function CvHead({ cv, label, loading, photoRef, onPhoto, onCopyAddress, o
   return (
     <header className="cv-head">
       <div className="cv-cover" aria-hidden>
-        <QdnImage image={avatarOf(name)} stand={plainTile(name)} size={320} className="cv-cover-img" />
+        <Cover name={name} size={320} />
       </div>
       <div className="cv-id">
         {name ? (
