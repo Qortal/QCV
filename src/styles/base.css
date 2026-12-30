@@ -790,6 +790,149 @@ main:focus {
   font-size: 13px;
   white-space: nowrap;
 }
+/* An owner's experience: a list to tick, between its search and its buttons */
+.dialog.is-picker[open] {
+  display: flex;
+  height: min(820px, calc(100dvh - 24px));
+}
+.is-picker form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.is-picker .dialog-lead {
+  margin-bottom: 14px;
+}
+.pick-bar {
+  display: flex;
+  gap: 10px;
+}
+.pick-bar .field-input {
+  flex: 1;
+  min-width: 0;
+}
+.pick-bar .segmented {
+  flex: none;
+}
+.pick-state {
+  margin: 10px 0;
+  color: var(--qp-text-secondary);
+  font-size: 14px;
+}
+.pick-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -24px;
+  padding: 0 24px;
+  overflow-y: auto;
+  border-block: 1px solid var(--qp-divider);
+}
+.pick-list h3 {
+  margin: 18px 0 6px;
+  color: var(--qp-primary-text);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.pick-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pick-row {
+  margin: 0 -10px 2px;
+  border-radius: 12px;
+}
+.pick-row.is-on {
+  padding-bottom: 8px;
+  background: var(--qp-hover);
+}
+.pick-row label {
+  display: grid;
+  grid-template-columns: 20px 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.pick-row label:has(:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+.pick-row input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--qp-primary);
+}
+.pick-row .cv-tl-mark {
+  box-shadow: none;
+}
+.pick-row label > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pick-row strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pick-row strong + span {
+  color: var(--qp-text-secondary);
+  font-size: 13px;
+}
+.pick-note {
+  display: block;
+  width: calc(100% - 84px);
+  min-height: 40px;
+  margin: 0 10px 0 74px;
+  border-color: transparent;
+  background: none;
+  font-size: 14px;
+}
+/* A quiet line until it is wanted: most are left empty. */
+.pick-note:hover,
+.pick-note:not(:placeholder-shown) {
+  border-color: color-mix(in srgb, var(--qp-text) 30%, transparent);
+}
+.pick-note::placeholder {
+  color: var(--qp-primary-text);
+}
+.pick-more {
+  margin-left: -12px;
+}
+.pick-none {
+  color: var(--qp-text-secondary);
+}
+.pick-auto {
+  margin-right: auto;
+}
+@media (max-width: 599.98px) {
+  .pick-bar {
+    flex-wrap: wrap;
+  }
+  .pick-bar .field-input {
+    flex-basis: 100%;
+  }
+  .pick-note {
+    width: calc(100% - 20px);
+    margin-left: 10px;
+  }
+}
+/* No height to scroll a list in: the whole dialog scrolls. */
+@media (max-height: 560px) {
+  .dialog.is-picker[open] {
+    display: block;
+    height: auto;
+  }
+  .pick-list {
+    overflow: visible;
+  }
+}
 .field-area {
   display: block;
   width: 100%;

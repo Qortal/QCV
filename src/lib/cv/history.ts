@@ -25,6 +25,7 @@ export type RawTx = {
   member?: string;
   name?: string;
   newName?: string;
+  assetName?: string;
 };
 
 export type NameEvent = { name: string; at: number; how: 'registered' | 'renamed' | 'bought' };
@@ -77,6 +78,8 @@ export type History = {
   /** The first name it ever got; null when it isn't known. */
   firstName: NameEvent | null;
   groupsStarted: { name: string; at: number }[];
+  /** The Q-Assets it created. */
+  assetsIssued: { id: number; name: string; at: number }[];
   /** The last time it was made an admin of the MINTER group. */
   minterAdminAt: number | null;
 };
@@ -113,6 +116,7 @@ export class HistoryCounter {
   private readonly families: Partial<Record<Family, number>> = {};
   private readonly names: NameEvent[] = [];
   private readonly groupsStarted: { name: string; at: number }[] = [];
+  private readonly assetsIssued: { id: number; name: string; at: number }[] = [];
   private made = 0;
   private lastActive: number | null = null;
   private oldest: number | null = null;
@@ -160,6 +164,7 @@ export class HistoryCounter {
     const named = nameEventOf(tx, this.address);
     if (named) this.names.push(named);
     if (tx.type === 'CREATE_GROUP' && tx.groupName && took) this.groupsStarted.push({ name: tx.groupName, at });
+    if (tx.type === 'ISSUE_ASSET' && tx.assetId && tx.assetName && took) this.assetsIssued.push({ id: tx.assetId, name: tx.assetName.trim(), at });
   }
 
   /** The other side of a payment. */
@@ -194,6 +199,7 @@ export class HistoryCounter {
       names: [...this.names],
       firstName: firstOf(this.names),
       groupsStarted: [...this.groupsStarted],
+      assetsIssued: [...this.assetsIssued],
       minterAdminAt: this.minterAdminAt,
     };
   }

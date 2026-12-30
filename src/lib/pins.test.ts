@@ -15,7 +15,7 @@ const record = (address: string, over: object = {}) => ({
   ...over,
 });
 
-const content = (about: string, more: Partial<PinContent> = {}): PinContent => ({ about, links: [], pictures: [], saved: null, ...more });
+const content = (about: string, more: Partial<PinContent> = {}): PinContent => ({ about, links: [], pictures: [], experience: null, saved: null, ...more });
 
 /** The node: names' owners' primary names, and what each name published. */
 let primary: Record<string, string>;
@@ -162,12 +162,14 @@ it('fits a record in what a node takes, whoever it is for', () => {
       names: many(400, (i) => ({ name: `${'漢'.repeat(20)}${i}`, at: 1_798_000_000_000, how: 'registered' })),
       firstName: { name: 'ada', at: 1_598_000_000_000, how: 'registered' },
       groupsStarted: many(200, (i) => ({ name: '🌱'.repeat(20), at: i + 1 })),
+      assetsIssued: many(60, (i) => ({ id: i + 1, name: '漢'.repeat(20), at: i + 1 })),
       minterAdminAt: null,
     },
     work: { sites: many(300, (i) => ({ kind: 'Q-App', name: `${'ü'.repeat(35)}${i}`, since: 1_798_000_000_000, latest: 1_798_000_000_000 })), apps: [], byName: new Map(many(400, (i) => [`${'漢'.repeat(20)}${i}`, 400 - i])), total: 300 },
   };
   const links = many(6, (i) => ({ title: '漢'.repeat(60), url: `https://example.org/${i}${'x'.repeat(270)}` }));
-  const body = recordOf('ada', A('ten'), content('漢'.repeat(1_000), { links, saved }), { pinnedAt: 1, updatedAt: 1 }, {
+  const experience = many(15, (i) => ({ key: `app:${'ü'.repeat(35)}${i * 20}`, note: '漢'.repeat(100) }));
+  const body = recordOf('ada', A('ten'), content('漢'.repeat(1_000), { links, experience, saved }), { pinnedAt: 1, updatedAt: 1 }, {
     groups: null,
     names: saved.history.names.map((n) => n.name),
   });
@@ -175,8 +177,22 @@ it('fits a record in what a node takes, whoever it is for', () => {
   const read = parseRecord(JSON.parse(JSON.stringify(body)))!;
   expect(read.about).toHaveLength(1_000);
   expect(read.saved?.work.total).toBe(300);
+  // What it chose is there, with the sites it names.
+  expect(read.experience).toEqual(experience);
+  const names = new Set(read.saved?.work.sites.map((s) => `app:${s.name}`));
+  expect(experience.every((c) => names.has(c.key))).toBe(true);
   expect(read.saved?.history.firstName?.name).toBe('ada');
   expect(read.saved?.history.peerTotals).toEqual({ in: 300, out: 300, both: 300 });
+});
+
+it('publishes what the owner chose for the experience, and nothing when that is up to QCV', () => {
+  const of = (experience: PinContent['experience']) =>
+    JSON.parse(JSON.stringify(recordOf('ada', A('ten'), content('', { experience }), { pinnedAt: 1, updatedAt: 1 }, { groups: null, names: null })));
+  const chosen = [{ key: 'first', note: '' }, { key: 'app:Q-Ada', note: 'My  first\napp' }];
+  expect(of(chosen).experience).toEqual([{ key: 'first' }, { key: 'app:Q-Ada', note: 'My first app' }]);
+  expect(parseRecord(of(chosen))?.experience?.[1]).toEqual({ key: 'app:Q-Ada', note: 'My first app' });
+  expect(of(null)).not.toHaveProperty('experience');
+  expect(of([])).not.toHaveProperty('experience');
 });
 
 it('reads only its own records, and never trusts their shape', () => {

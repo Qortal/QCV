@@ -28,6 +28,7 @@ const snapshot: Snapshot = {
     ],
     firstName: { name: 'old-ada', at: NOW - 850 * DAY, how: 'registered' },
     groupsStarted: [{ name: 'Readers', at: NOW - 100 * DAY }],
+    assetsIssued: [{ id: 96, name: 'ADA', at: NOW - 90 * DAY }],
     minterAdminAt: null,
   },
   work: {
@@ -37,7 +38,7 @@ const snapshot: Snapshot = {
     total: 15,
   },
 };
-const published = (s = snapshot) => JSON.parse(JSON.stringify(packSnapshot(s, 'ada', { groups: ['Readers'], names: ['ada', 'ada-shop'] }))) as Record<string, unknown>;
+const published = (s = snapshot) => JSON.parse(JSON.stringify(packSnapshot(s, 'ada', { groups: [{ id: 5, name: 'Readers' }], names: ['ada', 'ada-shop'] }))) as Record<string, unknown>;
 
 it('comes back as it was saved', () => {
   expect(parseSnapshot(published())).toEqual(snapshot);
@@ -55,12 +56,24 @@ it('leaves out what a CV doesn’t show: names and groups it no longer owns', ()
 
 it('opens a copy from before all the names were in it', () => {
   const old = published();
-  for (const key of ['names', 'firstName', 'byName']) delete old[key];
+  for (const key of ['names', 'firstName', 'byName', 'assets']) delete old[key];
   expect(parseSnapshot(old)).toEqual({
     ...snapshot,
-    history: { ...snapshot.history, names: snapshot.history.names.slice(0, 1), firstName: null },
+    history: { ...snapshot.history, names: snapshot.history.names.slice(0, 1), firstName: null, assetsIssued: [] },
     work: { ...snapshot.work, byName: new Map() },
   });
+});
+
+it('always keeps what the owner chose for the experience', () => {
+  const many = Array.from({ length: 80 }, (_, i) => ({ kind: 'Q-App' as const, name: `Q-${i}`, since: i + 1, latest: i + 1 }));
+  const s = { ...snapshot, work: { ...snapshot.work, sites: many } };
+  const owns = { groups: null, names: ['ada', 'ada-shop'] };
+  const sites = (max: number, chosen: string[]) => packSnapshot(s, 'ada', owns, max, new Set(chosen)).sites.map((x) => x[1]);
+  expect(sites(2, [])).toEqual(['Q-78', 'Q-79']);
+  expect(sites(2, ['app:Q-0'])).toEqual(['Q-0', 'Q-79']);
+  expect(sites(0, ['app:Q-0', 'web:Q-1'])).toEqual(['Q-0']);
+  expect(packSnapshot(s, 'ada', owns, 0).names).toBeUndefined();
+  expect(packSnapshot(s, 'ada', owns, 0, new Set(['name:ada-shop'])).names?.[0]?.[0]).toBe('ada-shop');
 });
 
 it('takes a site from an older copy as last updated when it was published', () => {

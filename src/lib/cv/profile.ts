@@ -1,12 +1,12 @@
 /**
- * The words of a CV, written from what was read: the profile paragraph, the
- * experience timeline and the skills. Plain facts with figures and dates:
+ * The words of a CV, written from what was read: the profile paragraph and
+ * the skills (`experience.ts` has the timeline). Plain facts with figures and dates:
  * nothing is guessed, and nothing judges the account.
  */
 import { daysSince, formatCount, formatMonth, plural } from '../format';
 import { FAMILY_LABEL, type Family } from './families';
 import { monthIndex, monthStart, type History } from './history';
-import { isTestName, type Site, type Work } from './work';
+import { isTestName, type Work } from './work';
 
 export type Group = {
   id: number;
@@ -65,7 +65,7 @@ function span(from: number, to: number): string {
 }
 
 /** Groups fit to name: a name left as a test isn't. */
-function ownGroups(groups: readonly Group[]): Group[] {
+export function ownGroups(groups: readonly Group[]): Group[] {
   return groups.filter((g) => g.owner && !isTestName(g.name)).sort((a, b) => b.members - a.members);
 }
 
@@ -140,106 +140,6 @@ export function profileOf(f: CvFacts, now = Date.now()): string {
     );
   }
   return out.filter(Boolean).join(' ');
-}
-
-/** What stands beside a step: a sign, or the avatar of an app, a website or a group. */
-export type StepMark =
-  | { icon: 'shield' | 'bolt' | 'badge' | 'flag' | 'upload' }
-  | { avatar: string }
-  | { group: Pick<Group, 'id' | 'name' | 'ownerName'> };
-
-export type Step = {
-  key: string;
-  at: number;
-  title: string;
-  detail?: string;
-  /** Shown with its date and time, not just the month. */
-  exact?: boolean;
-  tone: 'primary' | 'success' | 'default';
-  mark: StepMark;
-};
-
-const NAME_WORDS = { registered: 'Registered', renamed: 'Took', bought: 'Bought' } as const;
-
-/** The experience timeline, newest first. */
-export function experienceOf(f: CvFacts): Step[] {
-  const out: Step[] = [];
-  const add = (step: Step) => {
-    if (step.at > 0) out.push(step);
-  };
-  const h = f.history;
-  if (f.standing?.minterAdmin && h?.minterAdminAt) {
-    add({ key: 'admin', at: h.minterAdminAt, title: 'Became a Minter Admin', tone: 'primary', mark: { icon: 'shield' } });
-  }
-  if (f.standing?.joinedMinterAt) {
-    add({ key: 'minter', at: f.standing.joinedMinterAt, title: 'Joined the MINTER group', tone: 'success', mark: { icon: 'bolt' } });
-  }
-  const first = h?.firstName;
-  if (first) {
-    add({
-      key: 'first-name',
-      at: first.at,
-      title: `First name ${first.how === 'bought' ? 'bought' : 'registered'}: ${first.name}`,
-      exact: true,
-      tone: 'default',
-      mark: { icon: 'badge' },
-    });
-  }
-  if (h && f.name && f.name !== first?.name) {
-    // The last time it got this name: it may have sold it and bought it back.
-    const got = h.names.filter((n) => n.name === f.name).sort((a, b) => b.at - a.at)[0];
-    if (got) {
-      add({
-        key: 'name',
-        at: got.at,
-        title: `${NAME_WORDS[got.how]} the name ${got.name}`,
-        exact: true,
-        tone: 'default',
-        mark: { icon: 'badge' },
-      });
-    }
-  }
-  for (const site of [...(f.work?.sites ?? [])].sort((a, b) => a.since - b.since).slice(0, 4)) {
-    add({
-      key: `site-${site.kind}-${site.name}`,
-      at: site.since,
-      title: `Published ${siteWords(site)}`,
-      tone: 'primary',
-      mark: { avatar: site.name },
-    });
-  }
-  const opened = [...(f.work?.apps ?? [])].filter((a) => a.since > 0).sort((a, b) => a.since - b.since)[0];
-  if (opened) {
-    add({
-      key: 'work',
-      at: opened.since,
-      title: `First ${opened.one} published`,
-      detail: `On ${opened.on}`,
-      tone: 'default',
-      mark: opened.logo ? { avatar: opened.logo } : { icon: 'upload' },
-    });
-  }
-  for (const g of ownGroups(f.groups ?? []).slice(0, 2)) {
-    const started = h?.groupsStarted.find((x) => x.name === g.name);
-    if (started) {
-      add({
-        key: `group-${g.id}`,
-        at: started.at,
-        title: `Started the group ${g.name}`,
-        detail: plural(g.members, 'member'),
-        tone: 'default',
-        mark: { group: g },
-      });
-    }
-  }
-  if (f.firstSeen) {
-    add({ key: 'first', at: f.firstSeen, title: 'First seen on Qortal', exact: true, tone: 'default', mark: { icon: 'flag' } });
-  }
-  return out.sort((a, b) => b.at - a.at);
-}
-
-function siteWords(site: Site): string {
-  return site.kind === 'Q-App' ? `the Q-App ${site.name}` : `the website ${site.name}`;
 }
 
 export type Skill = { family: Family; label: string; count: number; share: number };

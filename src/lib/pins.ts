@@ -5,6 +5,7 @@
  * that it opens without reading everything again. Unpinning publishes over it.
  * Anyone can read them; only the name's owner can write theirs.
  */
+import { cleanChoices, type Choice } from './cv/experience';
 import { packSnapshot, parseSnapshot, SITES_MAX, type Owns, type SavedCopy, type Snapshot } from './cv/snapshot';
 import { jsonBase64, publish as publishAll, type Publish } from './hub';
 import { PICTURE_SERVICE, pictureIdentifier, pictureOf, showOwnCopy } from './images';
@@ -27,6 +28,8 @@ export type Pin = {
   about: string;
   links: CvLink[];
   pictures: CvPicture[];
+  /** What it chose for its experience; null to leave that to QCV. */
+  experience: Choice[] | null;
   /** The CV as it was when its owner last saved it; null for a pin without one. */
   saved: Snapshot | null;
   pinnedAt: number;
@@ -34,7 +37,7 @@ export type Pin = {
 };
 
 /** What its owner writes and chooses. */
-export type PinContent = Pick<Pin, 'about' | 'links' | 'pictures' | 'saved'>;
+export type PinContent = Pick<Pin, 'about' | 'links' | 'pictures' | 'experience' | 'saved'>;
 
 /** A pin as read, or the mark that one was taken down. */
 type PinRecord = Pin & { removed?: boolean };
@@ -46,6 +49,7 @@ type Published = {
   about: string;
   links?: CvLink[];
   pictures?: CvPicture[];
+  experience?: { key: string; note?: string }[];
   snapshot?: SavedCopy;
   pinnedAt: number;
   updatedAt: number;
@@ -75,6 +79,7 @@ export function parseRecord(body: unknown): PinRecord | null {
     about: typeof r.about === 'string' ? cleanAbout(r.about) : '',
     links: cleanLinks(r.links),
     pictures: cleanPictures(r.pictures),
+    experience: cleanChoices(r.experience),
     saved: parseSnapshot(r.snapshot),
     pinnedAt: time(r.pinnedAt),
     updatedAt: time(r.updatedAt),
@@ -135,6 +140,7 @@ function pinOf(name: string, r: PinRecord): PinnedCv {
     about: r.about,
     links: r.links,
     pictures: r.pictures,
+    experience: r.experience,
     saved: r.saved,
     pinnedAt: r.pinnedAt || r.updatedAt,
     updatedAt: r.updatedAt,
@@ -216,17 +222,20 @@ export function recordOf(
 ): Published {
   const links = cleanLinks(content.links);
   const pictures = cleanPictures(content.pictures);
+  const experience = cleanChoices(content.experience);
   const base: Published = {
     schema: PIN_SCHEMA,
     address,
     about: cleanAbout(content.about),
     ...(links.length ? { links } : {}),
     ...(pictures.length ? { pictures } : {}),
+    ...(experience ? { experience: experience.map(({ key, note }) => (note ? { key, note } : { key })) } : {}),
     ...times,
   };
   if (!content.saved) return base;
+  const chosen = new Set(experience?.map((c) => c.key));
   for (const sites of [SITES_MAX, 20, 0]) {
-    const record = { ...base, snapshot: packSnapshot(content.saved, name, owns, sites) };
+    const record = { ...base, snapshot: packSnapshot(content.saved, name, owns, sites, chosen) };
     if (bytesOf(record) <= RECORD_MAX) return record;
   }
   return base;
