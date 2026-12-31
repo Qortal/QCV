@@ -2,12 +2,11 @@ import { useEffect, useState, type MouseEvent } from 'react';
 import { cx } from '../lib/cx';
 import { formatCount, formatDate, formatMonth, plural } from '../lib/format';
 import { canAskHub, errorText, isDecline, openInHub } from '../lib/hub';
-import { avatarOf, plainTile } from '../lib/images';
 import { canNominate, minters, nominateLink, NOMINATE_FROM_LEVEL, type Viewer } from '../lib/minters';
 import { getJson } from '../lib/node';
 import { readPins, type PinList, type PinnedCv } from '../lib/pins';
 import { hrefOf, navigate, whoFor } from '../lib/router';
-import { Avatar, QdnImage } from './Avatar';
+import { Avatar, Cover } from './Avatar';
 import { Icon } from './Icon';
 import { LevelRing } from './LevelRing';
 import { Name } from './Name';
@@ -210,7 +209,7 @@ function PinCard({ pin, minter, nominator }: { pin: PinnedCv; minter: boolean; n
   return (
     <li className="pin-card">
       <div className="pin-cover" aria-hidden>
-        <QdnImage image={avatarOf(pin.name)} stand={plainTile(pin.name)} size={160} className="cv-cover-img" />
+        <Cover name={pin.name} size={160} />
       </div>
       <div className="pin-head">
         <span className="pin-photo">

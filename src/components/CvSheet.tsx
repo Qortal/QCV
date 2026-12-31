@@ -401,7 +401,7 @@ export function CvSheet({ address, viewer, asking, onSignIn, hidden, onHide }: P
             )}
             {section('connections', 'Connections', parts.history, () =>
               history?.peers.length ? (
-                <ConnectionsWeb history={history} name={name} label={label} />
+                <ConnectionsWeb history={history} address={address} name={name} label={label} />
               ) : (
                 <p className="cv-muted">No payments with other accounts yet.</p>
               ),

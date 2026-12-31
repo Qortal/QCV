@@ -54,13 +54,18 @@ changed.
 
 `experience` is what the owner chose for the timeline, up to 15, each by its key (`src/lib/cv/experience.ts`)
 with a line of their own if they wrote one. Titles and dates are never in it: they come from the CV. Without
-it, QCV shows the milestones, the first site and the newest three, the two biggest groups and the first piece
-of work. Everything else is always behind "Show more".
+it, QCV shows everything when that is up to 12 entries; of more, the milestones, the first site and the newest
+three, the two biggest groups and the first piece of work. Everything else is always behind "Show more".
 
 `snapshot` holds what takes long to read: the counts of transactions, when each name was got and how much is
 published under it, the connections, the Q-Assets it created, and the work on QDN. The level, blocks minted,
 MINTER membership, groups, QORT and Q-Assets held, and which names the account owns are always read from the
 node. QORT minted is never in it: anyone can read a record.
+
+Of the connections it holds the first 12 on each side and how many there are. "See all" reads the account's
+payments from the node, every one of them, and lists everyone with the QORT that went each way. The web
+goes by those amounts too, or by the number of payments. They are never in the saved copy, where anyone could
+write any figure: a pinned CV reads the payments when it is opened.
 
 Unpinning publishes `"removed": true` over the record with an empty text. A pin counts only while the name
 that published it is the primary name of `address`.

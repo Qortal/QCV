@@ -44,6 +44,13 @@ it('comes back as it was saved', () => {
   expect(parseSnapshot(published())).toEqual(snapshot);
 });
 
+it('never holds an amount of QORT', () => {
+  const peers = snapshot.history.peers.map((p) => ({ ...p, qort: { in: 4_321, out: 8_765 } }));
+  const copy = published({ ...snapshot, history: { ...snapshot.history, peers } });
+  expect(JSON.stringify(copy)).not.toMatch(/4321|8765|qort/i);
+  expect(parseSnapshot(copy)).toEqual(snapshot);
+});
+
 it('leaves out what a CV doesn’t show: names and groups it no longer owns', () => {
   const more = {
     ...snapshot,

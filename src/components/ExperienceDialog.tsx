@@ -155,7 +155,9 @@ export function ExperienceDialog({ name, address, facts, pin, copy, owns, readin
               ? `${CHOICES_MAX} chosen, the most there can be. Take one off to add another.`
               : chosen
                 ? `${shown.length} of ${CHOICES_MAX} chosen.`
-                : 'Automatic now: milestones, newest work and biggest groups.'}
+                : steps.every((s) => s.kind === 'name' || auto.has(s.key))
+                  ? 'Automatic now: everything here but your other names.'
+                  : 'Automatic now: milestones, newest work and biggest groups.'}
         </p>
 
         <div className="pick-list">

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getJson, getList } from '../node';
 import { MINTER_GROUP, minters } from '../minters';
 import { namesOwnedBy, primaryName } from '../names';
-import { firstOf, HistoryCounter, nameEventOf, type History, type RawTx } from './history';
+import { firstOf, HistoryCounter, nameEventOf, type History, type Peers, type RawTx } from './history';
 import { readHoldings, type Holdings } from './holdings';
 import { itemsOf, kindNamed, workOf, type Item, type Resource } from './work';
 import type { CvFacts, Group } from './profile';
@@ -105,6 +105,24 @@ async function readGroups(address: string, signal: AbortSignal) {
   };
 }
 
+/** The families' payments, but those the chain has never had. */
+const PAYMENTS = 'txType=PAYMENT&txType=MULTI_PAYMENT&txType=TRANSFER_ASSET';
+
+/** Everyone an account ever traded payments with. Quick: only its payments are read, all of them. */
+export async function readPeers(address: string, signal: AbortSignal): Promise<Peers> {
+  const counter = new HistoryCounter(address);
+  for (let offset = 0; ; offset += TX_PAGE) {
+    const page = await getList<RawTx>(
+      `/transactions/search?${PAYMENTS}&address=${address}&confirmationStatus=CONFIRMED&limit=${TX_PAGE}&offset=${offset}&reverse=true`,
+      signal,
+    );
+    counter.add(page);
+    if (page.length < TX_PAGE) break;
+  }
+  const { peers, peerTotals } = counter.result();
+  return { peers, peerTotals };
+}
+
 async function readHistory(address: string, signal: AbortSignal, onPage: (read: number) => void) {
   const counter = new HistoryCounter(address);
   let capped = false;
@@ -134,6 +152,7 @@ async function readHistory(address: string, signal: AbortSignal, onPage: (read: 
     );
     history.names = named.flatMap((tx) => nameEventOf(tx, address) ?? []);
     history.firstName = firstOf(history.names);
+    Object.assign(history, await readPeers(address, signal));
   }
   return { counter, read: { history, capped, firstSeen } };
 }
